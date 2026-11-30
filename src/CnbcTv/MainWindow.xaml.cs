@@ -175,21 +175,12 @@ public partial class MainWindow : Window
     {
         if (!initialized) return;
         error = null;
-        activeChannelPage = settings.GetChannelPage(settings.SelectedChannel);
+        activeChannelPage = settings.ChannelPage;
         resolvedWatch = null;
         awaitingPlay = false;
         mute.SetPlaybackReady(false);
         ApplyMute();
-        if (activeChannelPage is null)
-        {
-            liveTimer.Stop();
-            notice = $"Set up {settings.SelectedChannel}: choose its channel in YouTube TV, then use ... > Save current page for selected channel.";
-            Player.CoreWebView2.Navigate("https://tv.youtube.com/");
-            RenderStatus();
-            return;
-        }
-
-        notice = $"Opening {settings.SelectedChannel}'s current live program...";
+        notice = "Opening CNBC's current live program...";
         liveDeadline = DateTime.UtcNow.AddSeconds(30);
         liveTimer.Start();
         Player.CoreWebView2.Navigate(activeChannelPage);
@@ -202,8 +193,8 @@ public partial class MainWindow : Window
         {
             liveTimer.Stop();
             error = resolvedWatch is null
-                ? $"{settings.SelectedChannel} live link was not found. Use the site to select the channel; no alternate stream was substituted."
-                : $"Live {settings.SelectedChannel} opened but playback did not start. Use YouTube TV's Play button.";
+                ? "CNBC live link was not found. No alternate stream was substituted."
+                : "Live CNBC opened but playback did not start. Use YouTube TV's Play button.";
             RenderStatus();
             return;
         }
@@ -338,10 +329,6 @@ public partial class MainWindow : Window
         var reasons = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive)
             .Select(d => d.Snapshot.State == ActivityState.Active
                 ? $"{d.Name} call detected." : $"{d.Name} detector unknown: {d.Snapshot.Detail}").ToArray();
-        ChannelButton.Content = $"{settings.SelectedChannel}  ▾";
-        CnbcChannelItem.IsChecked = settings.SelectedChannel == "CNBC";
-        FoxBusinessChannelItem.IsChecked = settings.SelectedChannel == "Fox Business";
-        BloombergChannelItem.IsChecked = settings.SelectedChannel == "Bloomberg";
         var reason = string.Join(" ", reasons);
         MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
@@ -451,7 +438,7 @@ public partial class MainWindow : Window
     private void OnHome(object sender, RoutedEventArgs e)
     {
         liveTimer.Stop();
-        notice = $"Select {settings.SelectedChannel} using the site. Save its channel page before returning here.";
+        notice = "Open CNBC in YouTube TV, then save its channel page to use for live startup.";
         Player.CoreWebView2?.Navigate("https://tv.youtube.com/");
         RenderStatus();
     }
@@ -460,35 +447,15 @@ public partial class MainWindow : Window
         var path = Player.Source?.GetLeftPart(UriPartial.Path);
         if (path is null || !SettingsStore.IsChannelPage(path))
         {
-            error = $"Open the {settings.SelectedChannel} channel page first. A program URL cannot be saved as a live channel.";
+            error = "Open the CNBC channel page first. A program URL cannot be saved as a live channel.";
             RenderStatus();
             return;
         }
-        if (MessageBox.Show(this, $"Confirm this is the {settings.SelectedChannel} channel page to open for {settings.SelectedChannel}.", "CNBC TV",
+        if (MessageBox.Show(this, "Confirm this is the CNBC channel page to open for CNBC.", "CNBC TV",
             MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        settings.SetChannelPage(settings.SelectedChannel, path);
+        settings.SetCnbcChannelPage(path);
         SaveSettings();
         ReloadLive();
-    }
-
-    private void OnChannelMenu(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { ContextMenu: { } menu } button)
-        {
-            menu.PlacementTarget = button;
-            menu.IsOpen = true;
-        }
-    }
-
-    private void OnSelectChannel(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: string channel } || !SettingsStore.IsSupportedChannel(channel))
-            return;
-
-        settings.SelectedChannel = channel;
-        SaveSettings();
-        ReloadLive();
-        ShowControls();
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",

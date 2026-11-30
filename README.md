@@ -38,17 +38,15 @@ using the window edges. `Alt+F4` or **X** closes it.
 
 - **Mute / Unmute** or `Ctrl+Shift+M`: manual TV mute.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
-- **Channel menu**: choose CNBC, Fox Business, or Bloomberg.
 - `F6`: reveal and focus controls.
-- **...**: reload the selected live channel, open YouTube TV home, save a
-  channel page for the selected network, or read protection details.
+- **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
+  or read protection details.
 
-CNBC remains the default. Fox Business and Bloomberg need a one-time setup:
-choose the network, find and open its channel page in YouTube TV, then select
-**... > Save current page for selected channel** and confirm. The app stores
-only that validated YouTube TV channel page and resolves its current visible
-Live program when you select the network again. It does not guess channel IDs
-or substitute a stream. The selected network is restored on next launch.
+CNBC is the only supported channel. If its channel page changes, open the CNBC
+channel page in YouTube TV, then select **... > Save current page for CNBC** and
+confirm. The app stores only that validated YouTube TV channel page and resolves
+its current visible Live program. It does not guess channel IDs or substitute a
+stream.
 
 Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.
@@ -69,8 +67,8 @@ policy. If YouTube TV/browser policy requires a user gesture, click the
 site's **Play** button. No authentication, DRM or autoplay-policy bypass,
 cookie copying, User-Agent spoofing or remote-debugging login is used.
 
-To update a saved channel, use the site's channel logo to open its page, then
-**... > Save current page for selected channel** and confirm the network.
+To update the saved CNBC channel page, use the site's channel logo to open the
+CNBC page, then select **... > Save current page for CNBC** and confirm.
 Only a validated HTTPS `tv.youtube.com/browse/UC...` page can be saved.
 
 ## Automatic call mute
@@ -121,10 +119,10 @@ The signed-in browser profile remains in
 `%LOCALAPPDATA%\CnbcTv\WebView2Probe` for continuity with the initial probe.
 The app never copies authentication data out of that profile.
 
-If detector health is Unknown, check the named app or browser window and its
+If detector health is Unknown, check the named app window and its
 accessibility controls, or exit it if not needed. Do not interpret
-Unknown as safe to unmute. If live startup fails, use the site's own CNBC
-selection and confirm/reload the channel page. Sign-in expiry, navigation,
+Unknown as safe to unmute. If live startup fails, use the site's CNBC page
+and confirm/reload the channel page. Sign-in expiry, navigation,
 settings and mute failures are displayed explicitly.
 
 ## Develop and package
