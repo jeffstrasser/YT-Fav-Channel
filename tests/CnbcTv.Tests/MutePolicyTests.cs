@@ -10,8 +10,6 @@ public class MutePolicyTests
         policy.SetPlaybackReady(true);
         policy.UpdateTeams(ActivityState.Inactive);
         policy.UpdateZoomDesktop(ActivityState.Inactive);
-        policy.UpdateZoomBrowser(ActivityState.Inactive);
-        policy.UpdateMeet(ActivityState.Inactive);
         return policy;
     }
 
@@ -32,7 +30,7 @@ public class MutePolicyTests
     }
 
     [Fact]
-    public void LeavingCallDoesNotUnmuteAnUnavailableBrowser()
+    public void LeavingCallDoesNotUnmuteUnavailablePlayback()
     {
         var policy = Ready();
         policy.UpdateTeams(ActivityState.Active);
@@ -58,34 +56,31 @@ public class MutePolicyTests
     }
 
     [Fact]
-    public void OverlappingCallsAndUnknownDetectorsRemainLockedUntilAllClear()
+    public void AfterTeamsEndsAnActiveOrUnknownZoomCallKeepsMuteLocked()
     {
         var policy = Ready();
         policy.UpdateTeams(ActivityState.Active);
         policy.UpdateZoomDesktop(ActivityState.Active);
-        policy.UpdateZoomBrowser(ActivityState.Unknown);
-        policy.UpdateMeet(ActivityState.Active);
         policy.UpdateTeams(ActivityState.Inactive);
-        policy.UpdateZoomDesktop(ActivityState.Inactive);
-        policy.UpdateMeet(ActivityState.Inactive);
+        Assert.True(policy.EffectiveMuted);
+        policy.UpdateZoomDesktop(ActivityState.Unknown);
         Assert.True(policy.EffectiveMuted);
         Assert.False(policy.TryToggleManual());
-        policy.UpdateZoomBrowser(ActivityState.Inactive);
+        policy.UpdateZoomDesktop(ActivityState.Inactive);
         Assert.False(policy.EffectiveMuted);
     }
 
-    [Fact]
-    public void NewDetectorsStartUnknownAndPreserveManualMute()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlaybackAndDesktopDetectorsAreEnoughToRestoreManualMute(bool previouslyMuted)
     {
-        var policy = new MutePolicy(true);
+        var policy = new MutePolicy(previouslyMuted);
         policy.SetPlaybackReady(true);
         policy.UpdateTeams(ActivityState.Inactive);
         Assert.True(policy.Enforced);
         policy.UpdateZoomDesktop(ActivityState.Inactive);
-        policy.UpdateZoomBrowser(ActivityState.Inactive);
-        policy.UpdateMeet(ActivityState.Active);
-        policy.UpdateMeet(ActivityState.Inactive);
         Assert.False(policy.Enforced);
-        Assert.True(policy.EffectiveMuted);
+        Assert.Equal(previouslyMuted, policy.EffectiveMuted);
     }
 }

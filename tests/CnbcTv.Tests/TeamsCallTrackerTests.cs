@@ -17,8 +17,6 @@ public class TeamsCallTrackerTests
         var policy = new MutePolicy(manuallyMuted);
         policy.SetPlaybackReady(true);
         policy.UpdateZoomDesktop(ActivityState.Inactive);
-        policy.UpdateZoomBrowser(ActivityState.Inactive);
-        policy.UpdateMeet(ActivityState.Inactive);
         var open = new HashSet<TeamsWindow> { First };
 
         policy.UpdateTeams(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains).State);

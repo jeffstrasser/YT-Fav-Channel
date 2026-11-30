@@ -48,9 +48,7 @@ public partial class MainWindow : Window
         detectors =
         [
             new("Teams", new TeamsActivityDetector().Inspect, mute.UpdateTeams),
-            new("Zoom desktop", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop),
-            new("Zoom browser", () => CallActivityDetector.InspectBrowser(CallService.Zoom), mute.UpdateZoomBrowser),
-            new("Google Meet", () => CallActivityDetector.InspectBrowser(CallService.Meet), mute.UpdateMeet)
+            new("Zoom desktop", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop)
         ];
         Topmost = settings.AlwaysOnTop;
         PinButton.IsChecked = Topmost;
@@ -345,7 +343,7 @@ public partial class MainWindow : Window
         FoxBusinessChannelItem.IsChecked = settings.SelectedChannel == "Fox Business";
         BloombergChannelItem.IsChecked = settings.SelectedChannel == "Bloomberg";
         var reason = string.Join(" ", reasons);
-        MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort; background browser tabs may be missed.";
+        MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
         var messages = new[] { muteFailure, configurationError, error, reason, notice }.Where(text => !string.IsNullOrWhiteSpace(text));
         Status.Text = string.Join(" ", messages);
@@ -493,7 +491,7 @@ public partial class MainWindow : Window
         ShowControls();
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
-        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls for Teams and Zoom desktop, and visible Zoom and Google Meet tabs in Edge and Chrome. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Background browser tabs and hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
+        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
             "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
     private void OnClose(object sender, RoutedEventArgs e) => Close();
     private void OnBoundsChanged(object? sender, EventArgs e) => ScheduleSave();
