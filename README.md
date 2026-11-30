@@ -22,6 +22,20 @@ and run `CnbcTv.exe`. Keep its supporting DLLs and runtime files beside it.
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
+Release 4 also includes **one universal per-user installer** named
+`cnbc-tv-4-setup.exe`. It contains all three builds and automatically installs
+the native **x64, ARM64 or x86** build for your Windows installation, including
+ARM64 on ARM-based PCs rather than an emulated x86 build. Setup adds Start menu
+shortcuts and an entry in Windows Installed apps; it requires no administrator
+access. Packages are unsigned, so Windows may warn about an unknown publisher.
+
+Installer upgrades replace the app files. Close CNBC TV before
+installing or uninstalling. Uninstall removes program files and shortcuts, but
+preserves local settings and the signed-in WebView2 profile. ZIP builds remain
+portable and are not removed by the installer. ZIP and installer builds share
+the app's local settings and single running-instance limit. WebView2 is not
+installed automatically; use the app's runtime-download menu action if needed.
+
 Sign in normally yourself using a YouTube TV subscription carrying CNBC.
 No credentials should be sent to Copilot. Embedded sign-in and protected live
 playback worked in local testing; that is not a promise that Google's policies
@@ -132,6 +146,26 @@ settings and mute failures are displayed explicitly.
 dotnet test .\tests\CnbcTv.Tests\CnbcTv.Tests.csproj --configuration Release
 dotnet publish .\src\CnbcTv\CnbcTv.csproj --configuration Release --runtime win-arm64 --self-contained true --output .\artifacts\cnbc-tv-win-arm64
 ```
+
+For the GitHub release installer, install Inno Setup 6.7 or later, put all three
+release ZIPs and `SHA256SUMS-<release>.txt` in `artifacts`, then run:
+
+```powershell
+.\packaging\Build-Installer.ps1 -ReleaseNumber 4
+```
+
+The script verifies the ZIP checksums, extracts fresh payloads, checks native
+architectures and version metadata, and creates one offline installer plus a
+separate installer checksum file under `artifacts\installers\4`. It packages the exact
+released binaries without rebuilding them. Use a fresh `-OutputDirectory`
+for repeat builds; `-CompilerPath` can locate `ISCC.exe` if it is not installed
+in a standard location. The setup bootstrapper is x86 so it can start on all
+three supported architectures; only the selected native app payload is
+installed. This EXE installer is for GitHub distribution, not Store submission;
+it is not Authenticode-signed.
+
+Installer input-guard tests can be run with
+`.\tests\InstallerPackaging.Tests.ps1 -CompilerPath 'C:\path\to\ISCC.exe'`.
 
 For Microsoft Store MSIX packaging on **x64, ARM64 and x86**, use
 [`packaging\Build-Store.ps1`](packaging/Build-Store.ps1) and the
