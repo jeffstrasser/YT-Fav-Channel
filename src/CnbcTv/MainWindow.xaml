@@ -1,0 +1,49 @@
+<Window x:Class="CnbcTv.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="CNBC TV" Width="1100" Height="700" MinWidth="480" MinHeight="270"
+        WindowStyle="None" ResizeMode="CanResize" Background="Black"
+        Loaded="OnLoaded" SourceInitialized="OnSourceInitialized" Closing="OnClosing"
+        Closed="OnClosed" LocationChanged="OnBoundsChanged" SizeChanged="OnSizeChanged"
+        Activated="OnActivated" PreviewKeyDown="OnKeyDown">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
+                        GlassFrameThickness="0" CornerRadius="0" />
+  </shell:WindowChrome.WindowChrome>
+  <DockPanel>
+    <Border x:Name="Controls" DockPanel.Dock="Top" Background="#222222" Padding="6,3"
+            MouseLeftButtonDown="OnDragStrip">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="MuteButton" Content="Mute" Padding="10,3" Margin="3,0"
+                  Click="OnMute" ToolTip="Mute TV (Ctrl+Shift+M). Automatic protection is Teams-only and best-effort." />
+          <CheckBox x:Name="PinButton" Content="On top" Foreground="White" Margin="10,0"
+                    VerticalAlignment="Center" Click="OnPin" ToolTip="Always on top (Ctrl+Shift+P)" />
+          <Button Content="..." Padding="10,3" Click="OnMenu" Margin="3,0"
+                  AutomationProperties.Name="TV setup and information">
+            <Button.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Reload live CNBC" Click="OnReload" />
+                <MenuItem Header="Open YouTube TV home" Click="OnHome" />
+                <MenuItem Header="Use current CNBC channel page" Click="OnSaveChannel" />
+                <Separator />
+                <MenuItem Header="About Teams-only protection" Click="OnAbout" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+          <Button Content="X" Padding="10,3" Click="OnClose" Margin="3,0"
+                  AutomationProperties.Name="Close CNBC TV" />
+        </StackPanel>
+        <TextBlock Text="CNBC TV" Foreground="#CCCCCC" VerticalAlignment="Center"
+                   IsHitTestVisible="False" Margin="6,0" />
+      </DockPanel>
+    </Border>
+    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="#332B18" Padding="8,3">
+      <TextBlock x:Name="Status" Foreground="White" TextWrapping="Wrap" FontSize="12"
+                 AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking Teams..." />
+    </Border>
+    <wv:WebView2 x:Name="Player" />
+  </DockPanel>
+</Window>
