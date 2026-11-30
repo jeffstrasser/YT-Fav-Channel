@@ -1,0 +1,588 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+
+namespace CnbcTv;
+
+public partial class MainWindow : Window
+{
+    private readonly AppSettings settings;
+    private readonly MutePolicy mute;
+    private readonly DispatcherTimer hideTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer detectorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer liveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<DetectorSlot> detectors;
+    private DateTime liveDeadline;
+    private bool liveReading, closing, applyingMute, initialized, awaitingPlay;
+    private string? activeChannelPage;
+    private string? resolvedWatch;
+    private string? error;
+    private string? notice;
+    private string? muteFailure;
+    private string? configurationError;
+    private const string LockedNotice = "Unmute is locked while a call, unknown detector or unavailable playback requires muting.";
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        try
+        {
+            settings = SettingsStore.Load();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            settings = new AppSettings { UserMuted = true };
+            configurationError = $"Settings could not be loaded: {exception.Message}. Safe defaults are muted.";
+        }
+
+        mute = new(settings.UserMuted);
+        detectors =
+        [
+            new("Teams", new TeamsActivityDetector().Inspect, mute.UpdateTeams),
+            new("Zoom desktop", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop),
+            new("Zoom browser", () => CallActivityDetector.InspectBrowser(CallService.Zoom), mute.UpdateZoomBrowser),
+            new("Google Meet", () => CallActivityDetector.InspectBrowser(CallService.Meet), mute.UpdateMeet)
+        ];
+        Topmost = settings.AlwaysOnTop;
+        PinButton.IsChecked = Topmost;
+        hideTimer.Tick += OnHideControls;
+        detectorTimer.Tick += OnDetectorTick;
+        liveTimer.Tick += OnLiveTick;
+        saveTimer.Tick += (_, _) => { saveTimer.Stop(); SaveSettings(); };
+        RenderStatus();
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WindowMessage);
+        if (settings.Bounds is not { } bounds)
+        {
+            return;
+        }
+
+        try
+        {
+            WindowPlacement.Restore(this, bounds);
+        }
+        catch (Exception exception) when (exception is Win32Exception or COMException or ArgumentException)
+        {
+            error = $"Window placement could not be restored: {exception.Message}";
+            RenderStatus();
+        }
+    }
+
+    private IntPtr WindowMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == 0x007E)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!closing && WindowState == WindowState.Normal)
+                {
+                    try { WindowPlacement.Restore(this, WindowPlacement.Capture(this)); }
+                    catch (Exception exception) when (exception is Win32Exception or COMException or ArgumentException)
+                    {
+                        error = $"Display change could not be handled: {exception.Message}";
+                        RenderStatus();
+                    }
+                }
+            });
+        }
+        return IntPtr.Zero;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        detectorTimer.Start();
+        OnDetectorTick(sender, e);
+        ShowControls();
+        try
+        {
+            var environment = await CoreWebView2Environment.CreateAsync(
+                userDataFolder: Path.Combine(SettingsStore.DirectoryPath, "WebView2Probe"));
+            await Player.EnsureCoreWebView2Async(environment);
+            if (closing) return;
+            var core = Player.CoreWebView2
+                ?? throw new InvalidOperationException("WebView2 initialized without a browser instance.");
+            core.IsMuted = true;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.IsMutedChanged += (_, _) => ApplyMute();
+            core.NavigationCompleted += OnNavigationCompleted;
+            core.ProcessFailed += (_, args) =>
+            {
+                mute.SetPlaybackReady(false);
+                error = $"Browser process failed ({args.ProcessFailedKind}); mute cannot be confirmed. Restart CNBC TV.";
+                ApplyMute();
+            };
+            core.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                notice = "A site popup was blocked. Open YouTube TV home to sign in normally; no embedded-login workaround is provided.";
+                RenderStatus();
+            };
+            core.PermissionRequested += (_, args) =>
+            {
+                if (args.PermissionKind is CoreWebView2PermissionKind.Camera or CoreWebView2PermissionKind.Microphone)
+                    args.State = CoreWebView2PermissionState.Deny;
+            };
+            core.WebMessageReceived += OnWebMessage;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(InteractionScript);
+            if (closing) return;
+            initialized = true;
+            ReloadLive();
+        }
+        catch (Exception exception) when (exception is WebView2RuntimeNotFoundException or IOException
+            or UnauthorizedAccessException or COMException or InvalidOperationException or ArgumentException)
+        {
+            error = $"TV browser initialization failed: {exception.Message}";
+            mute.SetPlaybackReady(false);
+            RenderStatus();
+        }
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            error = $"TV navigation failed: {e.WebErrorStatus} (HTTP {e.HttpStatusCode}).";
+            mute.SetPlaybackReady(false);
+            ApplyMute();
+            return;
+        }
+
+        if (Player.Source is { } source && source.Host == "tv.youtube.com"
+            && source.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal))
+        {
+            mute.SetPlaybackReady(true);
+            ApplyMute();
+        }
+        else if (Player.Source?.Host != "tv.youtube.com")
+        {
+            notice = "YouTube TV sign-in is required. Sign in yourself; call detection remains best-effort.";
+            RenderStatus();
+        }
+    }
+
+    private void ReloadLive()
+    {
+        if (!initialized) return;
+        error = null;
+        activeChannelPage = settings.GetChannelPage(settings.SelectedChannel);
+        resolvedWatch = null;
+        awaitingPlay = false;
+        mute.SetPlaybackReady(false);
+        ApplyMute();
+        if (activeChannelPage is null)
+        {
+            liveTimer.Stop();
+            notice = $"Set up {settings.SelectedChannel}: choose its channel in YouTube TV, then use ... > Save current page for selected channel.";
+            Player.CoreWebView2.Navigate("https://tv.youtube.com/");
+            RenderStatus();
+            return;
+        }
+
+        notice = $"Opening {settings.SelectedChannel}'s current live program...";
+        liveDeadline = DateTime.UtcNow.AddSeconds(30);
+        liveTimer.Start();
+        Player.CoreWebView2.Navigate(activeChannelPage);
+    }
+
+    private async void OnLiveTick(object? sender, EventArgs e)
+    {
+        if (liveReading || Player.CoreWebView2 is not { } core) return;
+        if (!awaitingPlay && DateTime.UtcNow >= liveDeadline)
+        {
+            liveTimer.Stop();
+            error = resolvedWatch is null
+                ? $"{settings.SelectedChannel} live link was not found. Use the site to select the channel; no alternate stream was substituted."
+                : $"Live {settings.SelectedChannel} opened but playback did not start. Use YouTube TV's Play button.";
+            RenderStatus();
+            return;
+        }
+
+        var path = Player.Source?.GetLeftPart(UriPartial.Path);
+        var onChannel = activeChannelPage is not null && path == activeChannelPage;
+        var onWatch = resolvedWatch is not null && path == resolvedWatch;
+        if (!onChannel && !onWatch) return;
+        liveReading = true;
+        try
+        {
+            var result = await core.ExecuteScriptAsync(onChannel ? LiveLinkScript : PlayScript);
+            if (closing || !liveTimer.IsEnabled) return;
+            if (onChannel)
+            {
+                var links = JsonSerializer.Deserialize<string[]>(result);
+                if (links is not { Length: 1 } || !Uri.TryCreate(links[0], UriKind.Absolute, out var target)
+                    || target.Scheme != Uri.UriSchemeHttps || target.Host != "tv.youtube.com"
+                    || target.Port != 443 || target.UserInfo.Length > 0
+                    || !target.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal)
+                    || target.AbsoluteUri.Length > 2048 || Player.Source?.GetLeftPart(UriPartial.Path) != activeChannelPage)
+                    return;
+                resolvedWatch = target.GetLeftPart(UriPartial.Path);
+                core.Navigate(target.AbsoluteUri);
+            }
+            else
+            {
+                if (Player.Source?.GetLeftPart(UriPartial.Path) != resolvedWatch) return;
+                var playback = JsonSerializer.Deserialize<string>(result);
+                if (playback == "playing")
+                {
+                    liveTimer.Stop();
+                    awaitingPlay = false;
+                    notice = null;
+                    error = null;
+                    RenderStatus();
+                }
+                else if (playback == "needs-click")
+                {
+                    awaitingPlay = true;
+                    notice = "Live CNBC is ready. YouTube TV requires a Play click; autoplay restrictions are not bypassed.";
+                    RenderStatus();
+                }
+                else if (playback?.StartsWith("failed:", StringComparison.Ordinal) == true)
+                {
+                    liveTimer.Stop();
+                    error = $"Live player did not start ({playback[7..]}). Use YouTube TV's Play button.";
+                    RenderStatus();
+                }
+            }
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException or JsonException)
+        {
+            liveTimer.Stop();
+            error = $"Live startup failed: {exception.Message}. Use the site's live CNBC selection.";
+            RenderStatus();
+        }
+        finally { liveReading = false; }
+    }
+
+    private void OnDetectorTick(object? sender, EventArgs e)
+    {
+        if (closing) return;
+        foreach (var detector in detectors)
+        {
+            if (detector.Scan is { } scan)
+            {
+                if (!scan.IsCompleted)
+                {
+                    if (DateTime.UtcNow - detector.Started > TimeSpan.FromSeconds(10))
+                        detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan timed out; waiting for it to finish."));
+                    continue;
+                }
+
+                try
+                {
+                    var snapshot = scan.GetAwaiter().GetResult();
+                    detector.Set(DateTime.UtcNow - detector.Started <= TimeSpan.FromSeconds(10)
+                        ? snapshot
+                        : new(ActivityState.Unknown, $"{detector.Name} scan completed too late; waiting for a fresh scan."));
+                }
+                catch (Exception exception)
+                {
+                    detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan failed: {exception.GetType().Name}."));
+                }
+                detector.Scan = null;
+            }
+            detector.Started = DateTime.UtcNow;
+            detector.Scan = Task.Run(detector.Inspect);
+        }
+        ApplyMute();
+    }
+
+    private sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Action<ActivityState> update)
+    {
+        public string Name { get; } = name;
+        public Func<ActivitySnapshot> Inspect { get; } = inspect;
+        public Task<ActivitySnapshot>? Scan { get; set; }
+        public DateTime Started { get; set; }
+        public ActivitySnapshot Snapshot { get; private set; } = new(ActivityState.Unknown, $"{name} detector is initializing.");
+        public void Set(ActivitySnapshot snapshot) { Snapshot = snapshot; update(snapshot.State); }
+    }
+
+    private void ApplyMute()
+    {
+        if (applyingMute || closing) return;
+        applyingMute = true;
+        try
+        {
+            if (Player.CoreWebView2 is { } core)
+            {
+                core.IsMuted = mute.EffectiveMuted;
+                muteFailure = core.IsMuted == mute.EffectiveMuted ? null : "Browser mute state did not match the requested state.";
+            }
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        {
+            muteFailure = $"TV mute could not be applied: {exception.Message}. Protection is not confirmed.";
+        }
+        finally
+        {
+            applyingMute = false;
+            RenderStatus();
+        }
+    }
+
+    private void RenderStatus()
+    {
+        if (notice == LockedNotice && !mute.Enforced) notice = null;
+        MuteButton.Content = muteFailure is not null ? "Mute failed"
+            : mute.Enforced ? "Muted (locked)" : mute.UserMuted ? "Unmute" : "Mute";
+        var reasons = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive)
+            .Select(d => d.Snapshot.State == ActivityState.Active
+                ? $"{d.Name} call detected." : $"{d.Name} detector unknown: {d.Snapshot.Detail}").ToArray();
+        ChannelButton.Content = $"{settings.SelectedChannel}  ▾";
+        CnbcChannelItem.IsChecked = settings.SelectedChannel == "CNBC";
+        FoxBusinessChannelItem.IsChecked = settings.SelectedChannel == "Fox Business";
+        BloombergChannelItem.IsChecked = settings.SelectedChannel == "Bloomberg";
+        var reason = string.Join(" ", reasons);
+        MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort; background browser tabs may be missed.";
+        AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
+        var messages = new[] { muteFailure, configurationError, error, reason, notice }.Where(text => !string.IsNullOrWhiteSpace(text));
+        Status.Text = string.Join(" ", messages);
+        StatusBar.Visibility = Status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ShowControls()
+    {
+        RevealStrip.Visibility = Visibility.Collapsed;
+        Controls.Visibility = Visibility.Visible;
+        hideTimer.Stop();
+        hideTimer.Start();
+    }
+
+    private void OnRevealStrip(object sender, MouseEventArgs e) => ShowControls();
+
+    private void OnHideControls(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (!Controls.IsMouseOver && !Controls.IsKeyboardFocusWithin
+                && WindowState != WindowState.Maximized && !WindowPlacement.CoversWorkArea(this))
+            {
+                Controls.Visibility = Visibility.Collapsed;
+                RevealStrip.Visibility = Visibility.Visible;
+                hideTimer.Stop();
+            }
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            hideTimer.Stop();
+            configurationError = $"Window placement could not be checked: {exception.Message}";
+            RenderStatus();
+        }
+    }
+
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source)
+            || source.Scheme != Uri.UriSchemeHttps || source.Host != "tv.youtube.com" || source.Port != 443)
+            return;
+        string message;
+        try { message = e.TryGetWebMessageAsString(); }
+        catch (ArgumentException) { return; }
+        if (message == "pointer") ShowControls();
+        else if (message == "focus") { ShowControls(); MuteButton.Focus(); }
+        else if (message == "mute") OnMute(this, new RoutedEventArgs());
+        else if (message == "pin") TogglePin();
+    }
+
+    private void OnMute(object sender, RoutedEventArgs e)
+    {
+        ShowControls();
+        if (!mute.TryToggleManual())
+        {
+            notice = LockedNotice;
+            RenderStatus();
+            return;
+        }
+        notice = null;
+        settings.UserMuted = mute.UserMuted;
+        ApplyMute();
+        ScheduleSave();
+    }
+
+    private void TogglePin()
+    {
+        Topmost = !Topmost;
+        PinButton.IsChecked = Topmost;
+        settings.AlwaysOnTop = Topmost;
+        ShowControls();
+        ScheduleSave();
+    }
+    private void OnPin(object sender, RoutedEventArgs e) => TogglePin();
+    private void OnActivated(object? sender, EventArgs e) => ShowControls();
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F6) { ShowControls(); MuteButton.Focus(); e.Handled = true; }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (e.Key == Key.M) { OnMute(sender, e); e.Handled = true; }
+            else if (e.Key == Key.P) { TogglePin(); e.Handled = true; }
+        }
+    }
+    private void OnDragStrip(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        try
+        {
+            if (WindowState == WindowState.Maximized || WindowPlacement.CoversWorkArea(this))
+                WindowPlacement.RestoreForDrag(this);
+            DragMove();
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            error = $"Window could not be moved: {exception.Message}";
+            RenderStatus();
+        }
+    }
+    private void OnMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button) { menu.PlacementTarget = button; menu.IsOpen = true; }
+    }
+    private void OnReload(object sender, RoutedEventArgs e) => ReloadLive();
+    private void OnHome(object sender, RoutedEventArgs e)
+    {
+        liveTimer.Stop();
+        notice = $"Select {settings.SelectedChannel} using the site. Save its channel page before returning here.";
+        Player.CoreWebView2?.Navigate("https://tv.youtube.com/");
+        RenderStatus();
+    }
+    private void OnSaveChannel(object sender, RoutedEventArgs e)
+    {
+        var path = Player.Source?.GetLeftPart(UriPartial.Path);
+        if (path is null || !SettingsStore.IsChannelPage(path))
+        {
+            error = $"Open the {settings.SelectedChannel} channel page first. A program URL cannot be saved as a live channel.";
+            RenderStatus();
+            return;
+        }
+        if (MessageBox.Show(this, $"Confirm this is the {settings.SelectedChannel} channel page to open for {settings.SelectedChannel}.", "CNBC TV",
+            MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        settings.SetChannelPage(settings.SelectedChannel, path);
+        SaveSettings();
+        ReloadLive();
+    }
+
+    private void OnChannelMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void OnSelectChannel(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string channel } || !SettingsStore.IsSupportedChannel(channel))
+            return;
+
+        settings.SelectedChannel = channel;
+        SaveSettings();
+        ReloadLive();
+        ShowControls();
+    }
+    private void OnAbout(object sender, RoutedEventArgs e) =>
+        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls for Teams and Zoom desktop, and visible Zoom and Google Meet tabs in Edge and Chrome. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Background browser tabs and hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
+            "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
+    private void OnBoundsChanged(object? sender, EventArgs e) => ScheduleSave();
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => ScheduleSave();
+    private void ScheduleSave()
+    {
+        if (closing || !initialized) return;
+        if (WindowState == WindowState.Normal)
+        {
+            try { settings.Bounds = WindowPlacement.Capture(this); }
+            catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+            {
+                configurationError = $"Current window bounds could not be captured: {exception.Message}";
+                RenderStatus();
+            }
+        }
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+    private void SaveSettings()
+    {
+        try
+        {
+            if (WindowState == WindowState.Normal) settings.Bounds = WindowPlacement.Capture(this);
+            SettingsStore.Save(settings);
+            configurationError = null;
+            RenderStatus();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        {
+            configurationError = $"Settings were not saved: {exception.Message}";
+            RenderStatus();
+            if (closing) MessageBox.Show(this, configurationError, "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+    private void OnClosing(object? sender, CancelEventArgs e) { closing = true; SaveSettings(); }
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        hideTimer.Stop(); liveTimer.Stop(); detectorTimer.Stop(); saveTimer.Stop();
+        Player.Dispose();
+    }
+
+    private const string InteractionScript = """
+        if (location.origin === 'https://tv.youtube.com') {
+          let last = 0;
+          document.addEventListener('pointermove', () => {
+            const now = performance.now();
+            if (now - last > 500) { last = now; chrome.webview.postMessage('pointer'); }
+          }, { passive: true });
+          document.addEventListener('keydown', e => {
+            if (e.code === 'F6') { e.preventDefault(); chrome.webview.postMessage('focus'); }
+            else if (e.ctrlKey && e.shiftKey && ['KeyM','KeyP'].includes(e.code)) {
+              e.preventDefault(); chrome.webview.postMessage(e.code === 'KeyM' ? 'mute' : 'pin');
+            }
+          });
+        }
+        """;
+    private const string LiveLinkScript = """
+        (() => {
+          const links = new Set();
+          function visit(root) {
+            for (const a of root.querySelectorAll('a[href]')) {
+              const url = new URL(a.href, location.href);
+              if (url.origin !== 'https://tv.youtube.com' || !url.pathname.startsWith('/watch/')) continue;
+              const children = [...a.querySelectorAll('*')];
+              const lines = (a.innerText || a.textContent || '').split(/[\r\n]+/).map(x => x.trim());
+              const live = a.getAttribute('aria-label') === 'Live' || lines.includes('Live') ||
+                children.some(e => (e.getAttribute('aria-label') === 'Live' || e.textContent.trim() === 'Live') &&
+                  e.getClientRects().length > 0);
+              if (live && (a.getClientRects().length > 0 || children.some(e => e.getClientRects().length > 0)))
+                links.add(url.href);
+            }
+            for (const e of root.querySelectorAll('*')) if (e.shadowRoot) visit(e.shadowRoot);
+          }
+          visit(document);
+          return [...links];
+        })()
+        """;
+    private const string PlayScript = """
+        (() => {
+          const video = document.querySelector('video');
+          if (!video) return 'not-ready';
+          if (!video.paused) return 'playing';
+          if (window.__cnbcPlayResult) return window.__cnbcPlayResult;
+          window.__cnbcPlayResult = 'pending';
+          video.play().then(() => { window.__cnbcPlayResult = 'playing'; })
+            .catch(error => { window.__cnbcPlayResult =
+              error.name === 'NotAllowedError' ? 'needs-click' : 'failed:' + error.name; });
+          return 'pending';
+        })()
+        """;
+}
