@@ -157,7 +157,7 @@
               <ContextMenu>
                 <MenuItem Header="Reload live CNBC" Click="OnReload" />
                 <MenuItem Header="Open YouTube TV home" Click="OnHome" />
-                <MenuItem Header="Save current page for selected channel" Click="OnSaveChannel" />
+                <MenuItem Header="Save current page for CNBC" Click="OnSaveChannel" />
                 <Separator />
                 <MenuItem Header="About call protection" Click="OnAbout" />
               </ContextMenu>
@@ -176,18 +176,6 @@
             <TextBlock Text="CNBC TV" Foreground="#D8DEE9" FontFamily="Segoe UI"
                        FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
                        MouseLeftButtonDown="OnDragStrip" Margin="6,0" />
-            <Button x:Name="ChannelButton" Content="CNBC  ▾"
-                    Style="{StaticResource ToolbarButton}" Padding="8,0"
-                    Click="OnChannelMenu" ToolTip="Choose a channel to watch"
-                    AutomationProperties.Name="Choose a channel to watch">
-              <Button.ContextMenu>
-                <ContextMenu>
-                  <MenuItem x:Name="CnbcChannelItem" Header="CNBC" Tag="CNBC" IsCheckable="True" Click="OnSelectChannel" />
-                  <MenuItem x:Name="FoxBusinessChannelItem" Header="Fox Business" Tag="Fox Business" IsCheckable="True" Click="OnSelectChannel" />
-                  <MenuItem x:Name="BloombergChannelItem" Header="Bloomberg" Tag="Bloomberg" IsCheckable="True" Click="OnSelectChannel" />
-                </ContextMenu>
-              </Button.ContextMenu>
-            </Button>
           </StackPanel>
         </Border>
       </DockPanel>

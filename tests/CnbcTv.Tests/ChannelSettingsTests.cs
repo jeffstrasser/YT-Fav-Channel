@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 
 namespace CnbcTv.Tests;
@@ -5,32 +6,37 @@ namespace CnbcTv.Tests;
 public class ChannelSettingsTests
 {
     [Fact]
-    public void ExistingCnbcSettingRemainsTheDefaultChannel()
+    public void CnbcChannelPageIsTheDefault()
     {
         var settings = new AppSettings();
-        Assert.Equal("CNBC", settings.SelectedChannel);
-        Assert.Equal("https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg",
-            settings.GetChannelPage(settings.SelectedChannel));
+        Assert.Equal("https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg", settings.ChannelPage);
     }
 
-    [Theory]
-    [InlineData("Fox Business")]
-    [InlineData("Bloomberg")]
-    public void AdditionalChannelsRequireTheirOwnValidatedChannelPage(string channel)
+    [Fact]
+    public void OnlyTheCnbcChannelPageCanBeUpdated()
     {
         var settings = new AppSettings();
-        Assert.Null(settings.GetChannelPage(channel));
-        settings.SetChannelPage(channel, "https://tv.youtube.com/browse/UC123");
-        Assert.Equal("https://tv.youtube.com/browse/UC123", settings.GetChannelPage(channel));
-        Assert.Throws<ArgumentOutOfRangeException>(() => settings.SetChannelPage(channel, "https://example.com"));
+        settings.SetCnbcChannelPage("https://tv.youtube.com/browse/UC123");
+        Assert.Equal("https://tv.youtube.com/browse/UC123", settings.ChannelPage);
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.SetCnbcChannelPage("https://example.com"));
     }
 
-    [Theory]
-    [InlineData("CNBC", true)]
-    [InlineData("Fox Business", true)]
-    [InlineData("Bloomberg", true)]
-    [InlineData("Unknown", false)]
-    [InlineData(null, false)]
-    public void OnlyAvailableChannelsAreAccepted(string? channel, bool expected) =>
-        Assert.Equal(expected, SettingsStore.IsSupportedChannel(channel));
+    [Fact]
+    public void LegacyAlternateChannelSettingsAreIgnored()
+    {
+        const string legacy = """
+            {
+              "Version": 1,
+              "ChannelPage": "https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg",
+              "SelectedChannel": "Fox Business",
+              "FoxBusinessChannelPage": "https://tv.youtube.com/browse/UC123",
+              "BloombergChannelPage": "https://tv.youtube.com/browse/UC456"
+            }
+            """;
+
+        var settings = JsonSerializer.Deserialize<AppSettings>(legacy);
+
+        Assert.NotNull(settings);
+        Assert.Equal("https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg", settings.ChannelPage);
+    }
 }
