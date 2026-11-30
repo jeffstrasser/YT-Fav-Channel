@@ -10,6 +10,7 @@
     <ApplicationIcon>Assets\CnbcTv.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\PRIVACY.md" LogicalName="CnbcTv.Privacy" />
     <Resource Include="Assets\CnbcTv.ico" />
     <InternalsVisibleTo Include="CnbcTv.Tests" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />

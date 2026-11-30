@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -139,7 +140,13 @@ public partial class MainWindow : Window
             initialized = true;
             ReloadLive();
         }
-        catch (Exception exception) when (exception is WebView2RuntimeNotFoundException or IOException
+        catch (WebView2RuntimeNotFoundException)
+        {
+            error = "Microsoft Edge WebView2 Runtime is missing. Open ... > Install WebView2 runtime, install Microsoft's Evergreen Runtime, then restart CNBC TV.";
+            mute.SetPlaybackReady(false);
+            RenderStatus();
+        }
+        catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException or COMException or InvalidOperationException or ArgumentException)
         {
             error = $"TV browser initialization failed: {exception.Message}";
@@ -460,6 +467,44 @@ public partial class MainWindow : Window
     private void OnAbout(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
             "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void OnPrivacy(object sender, RoutedEventArgs e)
+    {
+        using var stream = typeof(App).Assembly.GetManifestResourceStream("CnbcTv.Privacy")
+            ?? throw new InvalidOperationException("The bundled privacy information is missing.");
+        using var reader = new StreamReader(stream);
+        new Window
+        {
+            Owner = this,
+            Title = "Privacy information",
+            Width = 640,
+            Height = 520,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+            Content = new TextBox
+            {
+                Text = reader.ReadToEnd(),
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Margin = new Thickness(12)
+            }
+        }.ShowDialog();
+    }
+    private void OnInstallWebView2(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/")
+            {
+                UseShellExecute = true
+            }) ?? throw new InvalidOperationException("Windows did not open the browser.");
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            error = $"Microsoft's WebView2 download page could not be opened: {exception.Message}";
+            RenderStatus();
+        }
+    }
     private void OnClose(object sender, RoutedEventArgs e) => Close();
     private void OnBoundsChanged(object? sender, EventArgs e) => ScheduleSave();
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => ScheduleSave();

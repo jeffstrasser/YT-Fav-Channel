@@ -17,7 +17,7 @@ the .NET 10 SDK:
 dotnet run --project .\src\CnbcTv\CnbcTv.csproj
 ```
 
-The packaged ARM64 build is a self-contained folder: extract the entire ZIP
+The packaged ARM64 and x64 ZIP builds are self-contained folders: extract the entire ZIP
 and run `CnbcTv.exe`. Keep its supporting DLLs and runtime files beside it.
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
@@ -40,7 +40,8 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
 - `F6`: reveal and focus controls.
 - **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
-  or read protection details.
+  read protection/privacy information, or open Microsoft's WebView2 runtime
+  download page if the runtime is missing.
 
 CNBC is the only supported channel. If its channel page changes, open the CNBC
 channel page in YouTube TV, then select **... > Save current page for CNBC** and
@@ -131,6 +132,14 @@ settings and mute failures are displayed explicitly.
 dotnet test .\tests\CnbcTv.Tests\CnbcTv.Tests.csproj --configuration Release
 dotnet publish .\src\CnbcTv\CnbcTv.csproj --configuration Release --runtime win-arm64 --self-contained true --output .\artifacts\cnbc-tv-win-arm64
 ```
+
+For Microsoft Store MSIX packaging on **x64, ARM64 and x86**, use
+[`packaging\Build-Store.ps1`](packaging/Build-Store.ps1) and the
+[Store submission guide](packaging/STORE.md). Real Partner Center identity,
+service/branding rights review, privacy-policy hosting and installed-package
+certification are required before submission. Packaging alone is not Store
+approval. See [privacy information](PRIVACY.md) for local data and third-party
+service behavior.
 
 Sources:
 - [YouTube TV supported devices/browsers](https://support.google.com/youtubetv/answer/7129767)

@@ -160,6 +160,8 @@
                 <MenuItem Header="Save current page for CNBC" Click="OnSaveChannel" />
                 <Separator />
                 <MenuItem Header="About call protection" Click="OnAbout" />
+                <MenuItem Header="Privacy information" Click="OnPrivacy" />
+                <MenuItem Header="Install WebView2 runtime..." Click="OnInstallWebView2" />
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
