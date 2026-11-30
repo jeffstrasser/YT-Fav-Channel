@@ -1,7 +1,7 @@
 # CNBC TV for Windows
 
-A small Windows desktop wrapper for YouTube TV: live CNBC startup, a revealable
-mute/always-on-top strip, and remembered window size/location. Video fills the
+A small Windows desktop wrapper for YouTube TV: live CNBC startup, revealable
+rounded dark mute/pin controls, and remembered window size/location. Video fills the
 window when the controls are hidden.
 
 **Automatic mute is Teams-desktop-only and best-effort. Webcam-triggered
