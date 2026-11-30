@@ -27,6 +27,26 @@ public sealed record PixelBounds(int Left, int Top, int Width, int Height, uint 
             Math.Clamp(Top, workArea.Top, workArea.Top + workArea.Height - height),
             width, height, dpi);
     }
+
+    public static PixelBounds RestoreForDrag(PixelBounds full, PixelBounds restored,
+        PixelBounds workArea, int cursorX, int cursorY)
+    {
+        if (!full.IsValid || !restored.IsValid || !workArea.IsValid)
+            throw new ArgumentOutOfRangeException(nameof(full));
+
+        var width = restored.Width;
+        var height = restored.Height;
+        if (width >= workArea.Width && height >= workArea.Height)
+        {
+            width = Math.Max((int)(workArea.Width * 0.75), Math.Min(480 * (int)workArea.Dpi / 96, workArea.Width));
+            height = Math.Max((int)(workArea.Height * 0.75), Math.Min(270 * (int)workArea.Dpi / 96, workArea.Height));
+        }
+
+        var horizontal = Math.Clamp((cursorX - (double)full.Left) / full.Width, 0, 1);
+        var vertical = Math.Clamp(cursorY - full.Top, 0, Math.Max(0, height - 1));
+        return new(cursorX - (int)Math.Round(width * horizontal), cursorY - vertical,
+            width, height, restored.Dpi);
+    }
 }
 
 internal static class WindowPlacement
@@ -67,6 +87,44 @@ internal static class WindowPlacement
         }
     }
 
+    public static bool CoversWorkArea(Window window)
+    {
+        var bounds = Capture(window);
+        var work = WorkArea(bounds);
+        return bounds.Left <= work.Left && bounds.Top <= work.Top
+            && bounds.Left + bounds.Width >= work.Left + work.Width
+            && bounds.Top + bounds.Height >= work.Top + work.Height;
+    }
+
+    public static void RestoreForDrag(Window window)
+    {
+        var full = Capture(window);
+        if (!GetCursorPos(out var cursor))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        var work = WorkArea(full);
+        if (window.WindowState == WindowState.Maximized)
+            window.WindowState = WindowState.Normal;
+        var restored = Capture(window);
+        var target = PixelBounds.RestoreForDrag(full, restored, work, cursor.X, cursor.Y);
+        if (!SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero,
+            target.Left, target.Top, target.Width, target.Height, 0x14))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    private static PixelBounds WorkArea(PixelBounds bounds)
+    {
+        var rectangle = new NativeRect { Left = bounds.Left, Top = bounds.Top,
+            Right = bounds.Left + bounds.Width, Bottom = bounds.Top + bounds.Height };
+        var monitor = MonitorFromRect(ref rectangle, 2);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return new(info.Work.Left, info.Work.Top, info.Work.Right - info.Work.Left,
+            info.Work.Bottom - info.Work.Top, bounds.Dpi);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
@@ -74,6 +132,9 @@ internal static class WindowPlacement
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(IntPtr window, out NativeRect rectangle);
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")]

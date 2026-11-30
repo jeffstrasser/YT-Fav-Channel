@@ -20,17 +20,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer detectorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer liveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private Task<ActivitySnapshot>? detectorScan;
-    private DateTime detectorStarted;
+    private readonly List<DetectorSlot> detectors;
     private DateTime liveDeadline;
     private bool liveReading, closing, applyingMute, initialized, awaitingPlay;
+    private string? activeChannelPage;
     private string? resolvedWatch;
     private string? error;
     private string? notice;
-    private string detectorDetail = "Teams detector is initializing.";
     private string? muteFailure;
     private string? configurationError;
-    private const string LockedNotice = "Unmute is locked while a Teams call, unknown detector or unavailable playback requires muting.";
+    private const string LockedNotice = "Unmute is locked while a call, unknown detector or unavailable playback requires muting.";
 
     public MainWindow()
     {
@@ -46,6 +45,13 @@ public partial class MainWindow : Window
         }
 
         mute = new(settings.UserMuted);
+        detectors =
+        [
+            new("Teams", new TeamsActivityDetector().Inspect, mute.UpdateTeams),
+            new("Zoom desktop", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop),
+            new("Zoom browser", () => CallActivityDetector.InspectBrowser(CallService.Zoom), mute.UpdateZoomBrowser),
+            new("Google Meet", () => CallActivityDetector.InspectBrowser(CallService.Meet), mute.UpdateMeet)
+        ];
         Topmost = settings.AlwaysOnTop;
         PinButton.IsChecked = Topmost;
         hideTimer.Tick += OnHideControls;
@@ -162,7 +168,7 @@ public partial class MainWindow : Window
         }
         else if (Player.Source?.Host != "tv.youtube.com")
         {
-            notice = "YouTube TV sign-in is required. Sign in yourself; automatic protection remains Teams-only.";
+            notice = "YouTube TV sign-in is required. Sign in yourself; call detection remains best-effort.";
             RenderStatus();
         }
     }
@@ -171,14 +177,24 @@ public partial class MainWindow : Window
     {
         if (!initialized) return;
         error = null;
-        notice = "Opening CNBC's current live program...";
+        activeChannelPage = settings.GetChannelPage(settings.SelectedChannel);
         resolvedWatch = null;
         awaitingPlay = false;
         mute.SetPlaybackReady(false);
         ApplyMute();
+        if (activeChannelPage is null)
+        {
+            liveTimer.Stop();
+            notice = $"Set up {settings.SelectedChannel}: choose its channel in YouTube TV, then use ... > Save current page for selected channel.";
+            Player.CoreWebView2.Navigate("https://tv.youtube.com/");
+            RenderStatus();
+            return;
+        }
+
+        notice = $"Opening {settings.SelectedChannel}'s current live program...";
         liveDeadline = DateTime.UtcNow.AddSeconds(30);
         liveTimer.Start();
-        Player.CoreWebView2.Navigate(settings.ChannelPage);
+        Player.CoreWebView2.Navigate(activeChannelPage);
     }
 
     private async void OnLiveTick(object? sender, EventArgs e)
@@ -188,14 +204,14 @@ public partial class MainWindow : Window
         {
             liveTimer.Stop();
             error = resolvedWatch is null
-                ? "CNBC live link was not found. Use the site to select CNBC; no alternate stream was substituted."
-                : "Live CNBC opened but playback did not start. Use YouTube TV's Play button.";
+                ? $"{settings.SelectedChannel} live link was not found. Use the site to select the channel; no alternate stream was substituted."
+                : $"Live {settings.SelectedChannel} opened but playback did not start. Use YouTube TV's Play button.";
             RenderStatus();
             return;
         }
 
         var path = Player.Source?.GetLeftPart(UriPartial.Path);
-        var onChannel = path == settings.ChannelPage;
+        var onChannel = activeChannelPage is not null && path == activeChannelPage;
         var onWatch = resolvedWatch is not null && path == resolvedWatch;
         if (!onChannel && !onWatch) return;
         liveReading = true;
@@ -210,7 +226,7 @@ public partial class MainWindow : Window
                     || target.Scheme != Uri.UriSchemeHttps || target.Host != "tv.youtube.com"
                     || target.Port != 443 || target.UserInfo.Length > 0
                     || !target.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal)
-                    || target.AbsoluteUri.Length > 2048 || Player.Source?.GetLeftPart(UriPartial.Path) != settings.ChannelPage)
+                    || target.AbsoluteUri.Length > 2048 || Player.Source?.GetLeftPart(UriPartial.Path) != activeChannelPage)
                     return;
                 resolvedWatch = target.GetLeftPart(UriPartial.Path);
                 core.Navigate(target.AbsoluteUri);
@@ -253,45 +269,44 @@ public partial class MainWindow : Window
     private void OnDetectorTick(object? sender, EventArgs e)
     {
         if (closing) return;
-        if (detectorScan is { } scan)
+        foreach (var detector in detectors)
         {
-            if (!scan.IsCompleted)
+            if (detector.Scan is { } scan)
             {
-                if (DateTime.UtcNow - detectorStarted > TimeSpan.FromSeconds(10))
+                if (!scan.IsCompleted)
                 {
-                    mute.UpdateTeams(ActivityState.Unknown);
-                    detectorDetail = "Teams scan timed out. Waiting for it to finish before another scan.";
-                    ApplyMute();
+                    if (DateTime.UtcNow - detector.Started > TimeSpan.FromSeconds(10))
+                        detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan timed out; waiting for it to finish."));
+                    continue;
                 }
-                return;
-            }
 
-            try
-            {
-                var snapshot = scan.GetAwaiter().GetResult();
-                if (DateTime.UtcNow - detectorStarted <= TimeSpan.FromSeconds(10))
+                try
                 {
-                    mute.UpdateTeams(snapshot.State);
-                    detectorDetail = snapshot.Detail;
+                    var snapshot = scan.GetAwaiter().GetResult();
+                    detector.Set(DateTime.UtcNow - detector.Started <= TimeSpan.FromSeconds(10)
+                        ? snapshot
+                        : new(ActivityState.Unknown, $"{detector.Name} scan completed too late; waiting for a fresh scan."));
                 }
-                else
+                catch (Exception exception)
                 {
-                    mute.UpdateTeams(ActivityState.Unknown);
-                    detectorDetail = "Teams scan completed too late; waiting for a fresh activity snapshot.";
+                    detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan failed: {exception.GetType().Name}."));
                 }
+                detector.Scan = null;
             }
-            catch (Exception exception) when (exception is COMException or InvalidOperationException
-                or Win32Exception or UnauthorizedAccessException)
-            {
-                mute.UpdateTeams(ActivityState.Unknown);
-                detectorDetail = $"Teams scan failed: {exception.GetType().Name}.";
-            }
-            detectorScan = null;
-            ApplyMute();
+            detector.Started = DateTime.UtcNow;
+            detector.Scan = Task.Run(detector.Inspect);
         }
+        ApplyMute();
+    }
 
-        detectorStarted = DateTime.UtcNow;
-        detectorScan = Task.Run(TeamsActivityDetector.Inspect);
+    private sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Action<ActivityState> update)
+    {
+        public string Name { get; } = name;
+        public Func<ActivitySnapshot> Inspect { get; } = inspect;
+        public Task<ActivitySnapshot>? Scan { get; set; }
+        public DateTime Started { get; set; }
+        public ActivitySnapshot Snapshot { get; private set; } = new(ActivityState.Unknown, $"{name} detector is initializing.");
+        public void Set(ActivitySnapshot snapshot) { Snapshot = snapshot; update(snapshot.State); }
     }
 
     private void ApplyMute()
@@ -322,11 +337,15 @@ public partial class MainWindow : Window
         if (notice == LockedNotice && !mute.Enforced) notice = null;
         MuteButton.Content = muteFailure is not null ? "Mute failed"
             : mute.Enforced ? "Muted (locked)" : mute.UserMuted ? "Unmute" : "Mute";
-        var reason = mute.Teams == ActivityState.Active ? "Teams call active."
-            : mute.Teams == ActivityState.Unknown ? $"Teams detector unknown: {detectorDetail}" : null;
-        MuteButton.ToolTip = reason is not null
-            ? $"{reason} TV stays muted until Teams is inactive and playback is ready. Detection is best-effort; webcam, Zoom and Meet are not monitored."
-            : "Mute/unmute TV (Ctrl+Shift+M). Best-effort Teams-only automatic mute.";
+        var reasons = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive)
+            .Select(d => d.Snapshot.State == ActivityState.Active
+                ? $"{d.Name} call detected." : $"{d.Name} detector unknown: {d.Snapshot.Detail}").ToArray();
+        ChannelButton.Content = $"{settings.SelectedChannel}  ▾";
+        CnbcChannelItem.IsChecked = settings.SelectedChannel == "CNBC";
+        FoxBusinessChannelItem.IsChecked = settings.SelectedChannel == "Fox Business";
+        BloombergChannelItem.IsChecked = settings.SelectedChannel == "Bloomberg";
+        var reason = string.Join(" ", reasons);
+        MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort; background browser tabs may be missed.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
         var messages = new[] { muteFailure, configurationError, error, reason, notice }.Where(text => !string.IsNullOrWhiteSpace(text));
         Status.Text = string.Join(" ", messages);
@@ -335,17 +354,31 @@ public partial class MainWindow : Window
 
     private void ShowControls()
     {
+        RevealStrip.Visibility = Visibility.Collapsed;
         Controls.Visibility = Visibility.Visible;
         hideTimer.Stop();
         hideTimer.Start();
     }
 
+    private void OnRevealStrip(object sender, MouseEventArgs e) => ShowControls();
+
     private void OnHideControls(object? sender, EventArgs e)
     {
-        if (!Controls.IsMouseOver && !Controls.IsKeyboardFocusWithin)
+        try
         {
-            Controls.Visibility = Visibility.Collapsed;
+            if (!Controls.IsMouseOver && !Controls.IsKeyboardFocusWithin
+                && WindowState != WindowState.Maximized && !WindowPlacement.CoversWorkArea(this))
+            {
+                Controls.Visibility = Visibility.Collapsed;
+                RevealStrip.Visibility = Visibility.Visible;
+                hideTimer.Stop();
+            }
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
             hideTimer.Stop();
+            configurationError = $"Window placement could not be checked: {exception.Message}";
+            RenderStatus();
         }
     }
 
@@ -399,8 +432,18 @@ public partial class MainWindow : Window
     }
     private void OnDragStrip(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left && e.OriginalSource is not Button && e.OriginalSource is not CheckBox)
+        if (e.ChangedButton != MouseButton.Left) return;
+        try
+        {
+            if (WindowState == WindowState.Maximized || WindowPlacement.CoversWorkArea(this))
+                WindowPlacement.RestoreForDrag(this);
             DragMove();
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            error = $"Window could not be moved: {exception.Message}";
+            RenderStatus();
+        }
     }
     private void OnMenu(object sender, RoutedEventArgs e)
     {
@@ -410,7 +453,7 @@ public partial class MainWindow : Window
     private void OnHome(object sender, RoutedEventArgs e)
     {
         liveTimer.Stop();
-        notice = "Select CNBC using the site. Setup menu can remember its channel page, not a program URL.";
+        notice = $"Select {settings.SelectedChannel} using the site. Save its channel page before returning here.";
         Player.CoreWebView2?.Navigate("https://tv.youtube.com/");
         RenderStatus();
     }
@@ -419,18 +462,38 @@ public partial class MainWindow : Window
         var path = Player.Source?.GetLeftPart(UriPartial.Path);
         if (path is null || !SettingsStore.IsChannelPage(path))
         {
-            error = "Open the CNBC channel page first, using its logo. A program URL cannot be saved as a live channel.";
+            error = $"Open the {settings.SelectedChannel} channel page first. A program URL cannot be saved as a live channel.";
             RenderStatus();
             return;
         }
-        if (MessageBox.Show(this, "Confirm this is the CNBC channel page to open at startup.", "CNBC TV",
+        if (MessageBox.Show(this, $"Confirm this is the {settings.SelectedChannel} channel page to open for {settings.SelectedChannel}.", "CNBC TV",
             MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        settings.ChannelPage = path;
+        settings.SetChannelPage(settings.SelectedChannel, path);
         SaveSettings();
         ReloadLive();
     }
+
+    private void OnChannelMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void OnSelectChannel(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string channel } || !SettingsStore.IsSupportedChannel(channel))
+            return;
+
+        settings.SelectedChannel = channel;
+        SaveSettings();
+        ReloadLive();
+        ShowControls();
+    }
     private void OnAbout(object sender, RoutedEventArgs e) =>
-        MessageBox.Show(this, "Automatic mute monitors Teams desktop calls only, using best-effort English accessibility controls. It can miss hidden or changed controls. Unknown/failing detection keeps TV muted. When all automatic reasons end, your prior manual mute preference returns.\n\nWebcam-triggered muting was removed at your request. Zoom and Google Meet are future work. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
+        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls for Teams and Zoom desktop, and visible Zoom and Google Meet tabs in Edge and Chrome. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Background browser tabs and hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
             "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
     private void OnClose(object sender, RoutedEventArgs e) => Close();
     private void OnBoundsChanged(object? sender, EventArgs e) => ScheduleSave();

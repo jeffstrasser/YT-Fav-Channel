@@ -4,14 +4,23 @@ namespace CnbcTv.Tests;
 
 public class MutePolicyTests
 {
+    private static MutePolicy Ready(bool muted = false)
+    {
+        var policy = new MutePolicy(muted);
+        policy.SetPlaybackReady(true);
+        policy.UpdateTeams(ActivityState.Inactive);
+        policy.UpdateZoomDesktop(ActivityState.Inactive);
+        policy.UpdateZoomBrowser(ActivityState.Inactive);
+        policy.UpdateMeet(ActivityState.Inactive);
+        return policy;
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void CallAndRecoveryRestoreManualPreference(bool previouslyMuted)
     {
-        var policy = new MutePolicy(previouslyMuted);
-        policy.SetPlaybackReady(true);
-        policy.UpdateTeams(ActivityState.Inactive);
+        var policy = Ready(previouslyMuted);
         policy.UpdateTeams(ActivityState.Active);
         Assert.True(policy.EffectiveMuted);
         Assert.False(policy.TryToggleManual());
@@ -25,8 +34,7 @@ public class MutePolicyTests
     [Fact]
     public void LeavingCallDoesNotUnmuteAnUnavailableBrowser()
     {
-        var policy = new MutePolicy(false);
-        policy.SetPlaybackReady(true);
+        var policy = Ready();
         policy.UpdateTeams(ActivityState.Active);
         policy.SetPlaybackReady(false);
         policy.UpdateTeams(ActivityState.Inactive);
@@ -39,9 +47,7 @@ public class MutePolicyTests
     [Fact]
     public void ManualMuteSurvivesCallAndDetectorFailure()
     {
-        var policy = new MutePolicy(false);
-        policy.SetPlaybackReady(true);
-        policy.UpdateTeams(ActivityState.Inactive);
+        var policy = Ready();
         Assert.True(policy.TryToggleManual());
         policy.UpdateTeams(ActivityState.Active);
         policy.UpdateTeams(ActivityState.Unknown);
@@ -49,5 +55,37 @@ public class MutePolicyTests
         Assert.True(policy.EffectiveMuted);
         Assert.True(policy.TryToggleManual());
         Assert.False(policy.EffectiveMuted);
+    }
+
+    [Fact]
+    public void OverlappingCallsAndUnknownDetectorsRemainLockedUntilAllClear()
+    {
+        var policy = Ready();
+        policy.UpdateTeams(ActivityState.Active);
+        policy.UpdateZoomDesktop(ActivityState.Active);
+        policy.UpdateZoomBrowser(ActivityState.Unknown);
+        policy.UpdateMeet(ActivityState.Active);
+        policy.UpdateTeams(ActivityState.Inactive);
+        policy.UpdateZoomDesktop(ActivityState.Inactive);
+        policy.UpdateMeet(ActivityState.Inactive);
+        Assert.True(policy.EffectiveMuted);
+        Assert.False(policy.TryToggleManual());
+        policy.UpdateZoomBrowser(ActivityState.Inactive);
+        Assert.False(policy.EffectiveMuted);
+    }
+
+    [Fact]
+    public void NewDetectorsStartUnknownAndPreserveManualMute()
+    {
+        var policy = new MutePolicy(true);
+        policy.SetPlaybackReady(true);
+        policy.UpdateTeams(ActivityState.Inactive);
+        Assert.True(policy.Enforced);
+        policy.UpdateZoomDesktop(ActivityState.Inactive);
+        policy.UpdateZoomBrowser(ActivityState.Inactive);
+        policy.UpdateMeet(ActivityState.Active);
+        policy.UpdateMeet(ActivityState.Inactive);
+        Assert.False(policy.Enforced);
+        Assert.True(policy.EffectiveMuted);
     }
 }

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="CNBC TV" Width="1100" Height="700" MinWidth="480" MinHeight="270"
+        Title="CNBC TV" Icon="Assets\CnbcTv.ico" Width="1100" Height="700" MinWidth="480" MinHeight="270"
         WindowStyle="None" ResizeMode="CanResize" Background="Black"
         Loaded="OnLoaded" SourceInitialized="OnSourceInitialized" Closing="OnClosing"
         Closed="OnClosed" LocationChanged="OnBoundsChanged" SizeChanged="OnSizeChanged"
@@ -125,12 +125,11 @@
   </Window.Resources>
   <DockPanel>
     <Border x:Name="Controls" DockPanel.Dock="Top" Background="#1B1F25" Padding="8,3"
-            BorderBrush="#303640" BorderThickness="0,0,0,1"
-            MouseLeftButtonDown="OnDragStrip">
+            BorderBrush="#303640" BorderThickness="0,0,0,1">
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="MuteButton" Content="Mute" Style="{StaticResource ToolbarButton}"
-                  Click="OnMute" ToolTip="Mute TV (Ctrl+Shift+M). Automatic protection is Teams-only and best-effort.">
+                  Click="OnMute" ToolTip="Mute TV (Ctrl+Shift+M). Automatic call detection is best-effort.">
             <Button.ContentTemplate>
               <DataTemplate>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -158,9 +157,9 @@
               <ContextMenu>
                 <MenuItem Header="Reload live CNBC" Click="OnReload" />
                 <MenuItem Header="Open YouTube TV home" Click="OnHome" />
-                <MenuItem Header="Use current CNBC channel page" Click="OnSaveChannel" />
+                <MenuItem Header="Save current page for selected channel" Click="OnSaveChannel" />
                 <Separator />
-                <MenuItem Header="About Teams-only protection" Click="OnAbout" />
+                <MenuItem Header="About call protection" Click="OnAbout" />
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
@@ -172,14 +171,32 @@
                   Data="M 1,1 L 11,11 M 11,1 L 1,11" />
           </Button>
         </StackPanel>
-        <TextBlock Text="CNBC TV" Foreground="#D8DEE9" FontFamily="Segoe UI"
-                   FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                   IsHitTestVisible="False" Margin="6,0" />
+        <Border Background="Transparent" ToolTip="Drag to move CNBC TV">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="CNBC TV" Foreground="#D8DEE9" FontFamily="Segoe UI"
+                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                       MouseLeftButtonDown="OnDragStrip" Margin="6,0" />
+            <Button x:Name="ChannelButton" Content="CNBC  ▾"
+                    Style="{StaticResource ToolbarButton}" Padding="8,0"
+                    Click="OnChannelMenu" ToolTip="Choose a channel to watch"
+                    AutomationProperties.Name="Choose a channel to watch">
+              <Button.ContextMenu>
+                <ContextMenu>
+                  <MenuItem x:Name="CnbcChannelItem" Header="CNBC" Tag="CNBC" IsCheckable="True" Click="OnSelectChannel" />
+                  <MenuItem x:Name="FoxBusinessChannelItem" Header="Fox Business" Tag="Fox Business" IsCheckable="True" Click="OnSelectChannel" />
+                  <MenuItem x:Name="BloombergChannelItem" Header="Bloomberg" Tag="Bloomberg" IsCheckable="True" Click="OnSelectChannel" />
+                </ContextMenu>
+              </Button.ContextMenu>
+            </Button>
+          </StackPanel>
+        </Border>
       </DockPanel>
     </Border>
+    <Border x:Name="RevealStrip" DockPanel.Dock="Top" Height="12" Background="#1B1F25"
+            Visibility="Collapsed" MouseEnter="OnRevealStrip" />
     <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="#332B18" Padding="8,3">
       <TextBlock x:Name="Status" Foreground="White" TextWrapping="Wrap" FontSize="12"
-                 AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking Teams..." />
+                 AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking call detectors..." />
     </Border>
     <wv:WebView2 x:Name="Player" />
   </DockPanel>
