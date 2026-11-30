@@ -4,9 +4,9 @@ A small Windows desktop wrapper for YouTube TV: live CNBC startup, revealable
 rounded dark mute/pin controls, and remembered window size/location. Video fills the
 window when the controls are hidden.
 
-**Automatic mute is best-effort for Teams and Zoom desktop, and visible Zoom
-and Google Meet tabs in Edge and Chrome. Background browser calls may be
-missed. Webcam-triggered muting was removed at the user's request.**
+**Automatic mute is best-effort for the Teams and Zoom desktop apps. Browser
+calls, including Zoom web and Google Meet, do not trigger auto-mute.
+Webcam-triggered muting was removed at the user's request.**
 
 ## Run
 
@@ -88,19 +88,15 @@ window during a call, so this is not a guarantee of continued mute. If sharing
 is detected without a trackable meeting window, the TV stays muted until the
 meeting window is recognized or Teams exits.
 
-Zoom desktop and visible Edge/Chrome tabs are checked using English accessibility
-controls. For browser windows, the current address is read locally solely to
-identify the Zoom or Google Meet host; it is not stored or reported. A Leave
-control and another call control must both be present. A partial match is
-**Unknown**. Zoom and Meet detection has not yet been verified in real calls.
+The full Zoom desktop client is checked using English accessibility controls.
+A Leave or End control and another call control must both be present. A partial
+match is **Unknown**. Zoom desktop detection has not yet been verified in real
+calls. Browser tabs and addresses are not inspected for call detection.
 
 These are heuristics, not supported call-state APIs. They can miss hidden,
-changed or localized controls, background tabs, minimized browser windows,
-browser popouts and inaccessible pages. An unrecognized toolbar can be treated
-as inactive even during a call if no meeting window was previously tracked.
-No browser other than Edge or Chrome and no
-browser Teams call is monitored. Teams or Zoom desktop running without an
-accessible window, an inaccessible browser address bar, scan failures and
+changed or localized controls. An unrecognized toolbar can be treated as
+inactive even during a call if no meeting window was previously tracked. Teams
+or Zoom desktop running without an accessible window, scan failures and
 timeouts are **Unknown**, not Inactive. There is no guarantee of instant or
 universal detection.
 
