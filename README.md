@@ -147,27 +147,26 @@ The app reads English Teams desktop accessibility call controls, not meeting
 or chat contents. The local probe reported Active during a joined call with
 microphone muted and camera off, and Inactive after leaving.
 
-After recognizing a Teams meeting, the app remembers that meeting window.
-The English camera effects panel ("Effects and settings" and "More video
-effects and settings") in that same tracked window keeps the call active
-when it covers the toolbar. Effects in an unrecognized window do not establish
-a call. This panel heuristic still needs validation against live Teams.
-If its controls otherwise disappear while the window remains open, call state becomes
-**Unknown**. Unknown detection does not enforce mute or lock the mute button.
-Recognized call or sharing controls still enforce mute. Losing detection can
-restore audio even while a meeting continues; window tracking is not a
-guarantee of continued mute.
+After recognizing a Teams or Zoom meeting, the app remembers its native window
+and process identity. It retains enforced mute while that meeting window remains
+open, even when any submenu, device picker, camera effects or hidden toolbar
+obscures the controls. Scan failures and timeouts use the same window-liveness
+check rather than releasing mute. No individual menu labels are required.
+Closing the last tracked meeting window or exiting the client releases this
+retention; the previous manual mute preference then applies. If a client keeps
+the meeting window open after leaving, mute can remain enforced until it closes.
+These window-lifecycle assumptions still need live Teams/Zoom validation.
 
 The full Zoom desktop client is checked using English accessibility controls.
 A Leave or End control and another call control must both be present. A partial
-match is **Unknown**. Zoom desktop detection has not yet been verified in real
+match without a tracked meeting is **Unknown**. Zoom desktop detection has not yet been verified in real
 calls. Browser tabs and addresses are not inspected for call detection.
 
 These are heuristics, not supported call-state APIs. They can miss hidden,
 changed or localized controls. An unrecognized toolbar can be treated as
 inactive even during a call if no meeting window was previously tracked. Teams
-or Zoom desktop running without an accessible window, scan failures and
-timeouts are **Unknown**, not Inactive. There is no guarantee of instant or
+or Zoom desktop running without a previously recognized live meeting window,
+scan failures and timeouts are **Unknown**, not Inactive. There is no guarantee of instant or
 universal detection.
 
 TV starts muted until playback is ready. A detected call or unavailable
