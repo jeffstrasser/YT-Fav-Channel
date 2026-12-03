@@ -163,7 +163,6 @@
                 <MenuItem Header="Check for updates" Click="OnCheckForUpdates" />
                 <MenuItem Header="About call protection" Click="OnAbout" />
                 <MenuItem Header="Privacy information" Click="OnPrivacy" />
-                <MenuItem Header="Install WebView2 runtime..." Click="OnInstallWebView2" />
                 <Separator />
                 <MenuItem Header="About CNBC TV" Click="OnAboutApp" />
               </ContextMenu>

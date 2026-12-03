@@ -34,7 +34,10 @@ installing or uninstalling. Uninstall removes program files and shortcuts, but
 preserves local settings and the signed-in WebView2 profile. ZIP builds remain
 portable and are not removed by the installer. ZIP and installer builds share
 the app's local settings and single running-instance limit. WebView2 is not
-installed automatically; use the app's runtime-download menu action if needed.
+installed automatically. If the runtime is missing and browser initialization
+fails, the app shows a prompt with Microsoft's download link. Install the
+Evergreen Runtime, then restart CNBC TV. Other browser or page-loading failures
+do not trigger this installation prompt.
 
 Sign in normally yourself using a YouTube TV subscription carrying CNBC.
 No credentials should be sent to Copilot. Embedded sign-in and protected live
@@ -54,8 +57,7 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
 - `F6`: reveal and focus controls.
 - **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
-  read protection/privacy information, or open Microsoft's WebView2 runtime
-  download page if the runtime is missing.
+  check for updates, or read protection/privacy information.
 - **... > About CNBC TV**: open a small dialog with the running build number and a
   GitHub project link. There are no nested submenus.
 

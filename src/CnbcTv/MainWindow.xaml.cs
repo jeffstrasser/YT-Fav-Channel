@@ -144,9 +144,11 @@ public partial class MainWindow : Window
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            error = "Microsoft Edge WebView2 Runtime is missing. Open ... > Install WebView2 runtime, install Microsoft's Evergreen Runtime, then restart CNBC TV.";
+            if (closing) return;
+            error = "Microsoft Edge WebView2 Runtime is missing. Install it, then restart CNBC TV.";
             mute.SetPlaybackReady(false);
             RenderStatus();
+            ShowMissingWebView2Prompt();
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException or COMException or InvalidOperationException or ArgumentException)
@@ -533,6 +535,39 @@ public partial class MainWindow : Window
     }
     private void OnOpenProject(object sender, RoutedEventArgs e) =>
         OpenExternalPage("https://github.com/jeffstrasser/youtube-CNBC-desktop", "The GitHub project");
+    private void ShowMissingWebView2Prompt()
+    {
+        var downloadLink = new Hyperlink(new Run("Download Microsoft Edge WebView2 Runtime"))
+        {
+            ToolTip = "https://developer.microsoft.com/microsoft-edge/webview2/"
+        };
+        downloadLink.Click += OnInstallWebView2;
+        var content = new StackPanel { Margin = new Thickness(16) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "CNBC TV could not load because the Microsoft Edge WebView2 Runtime is missing. " +
+                "Install Microsoft's Evergreen Runtime, then restart CNBC TV.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Inlines = { downloadLink }, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 12, 0, 0)
+        });
+        content.Children.Add(new Button
+        {
+            Content = "Close", IsDefault = true, IsCancel = true, MinWidth = 72,
+            Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 16, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right
+        });
+        new Window
+        {
+            Owner = this, Title = "WebView2 Runtime required", Width = 420,
+            SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false, Content = content
+        }.ShowDialog();
+    }
     private void OnInstallWebView2(object sender, RoutedEventArgs e) =>
         OpenExternalPage("https://developer.microsoft.com/microsoft-edge/webview2/", "Microsoft's WebView2 download page");
     private void OpenExternalPage(string address, string description)
