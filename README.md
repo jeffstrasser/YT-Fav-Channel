@@ -56,8 +56,8 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
   read protection/privacy information, or open Microsoft's WebView2 runtime
   download page if the runtime is missing.
-- **... > About CNBC TV**: view the running build number and open the GitHub project
-  in your default browser.
+- **... > About CNBC TV**: open a small dialog with the running build number and a
+  GitHub project link. There are no nested submenus.
 
 CNBC is the only supported channel. If its channel page changes, open the CNBC
 channel page in YouTube TV, then select **... > Save current page for CNBC** and
@@ -72,12 +72,11 @@ mute button or shortcut.
 
 ## Application updates
 
-Non-Store builds check the repository's latest stable GitHub release at startup
+The app checks the repository's latest stable GitHub release at startup
 and about once every 24 hours while running. **... > Check for updates** checks
 manually. Declining an update leaves the app unchanged; it may be offered at the
 next startup or daily check. Check/download errors are shown in the status bar,
-and a manual retry is available. Packaged Store builds use Store updates and
-do not contact GitHub for updates.
+and a manual retry is available.
 
 Accepting an update downloads the complete unified installer (not a delta patch),
 verifies GitHub's size/SHA-256 and the pinned FuzzyDoodle Software Authenticode
@@ -135,12 +134,10 @@ microphone muted and camera off, and Inactive after leaving.
 
 After recognizing a Teams meeting, the app remembers that meeting window.
 If its controls disappear while the window remains open, call state becomes
-**Unknown** and the TV stays muted, including while selecting another window.
-As requested, the app can resume when the tracked meeting window closes and
-no other recognized call or sharing controls remain. Teams can replace a
-window during a call, so this is not a guarantee of continued mute. If sharing
-is detected without a trackable meeting window, the TV stays muted until the
-meeting window is recognized or Teams exits.
+**Unknown**. Unknown detection does not enforce mute or lock the mute button.
+Recognized call or sharing controls still enforce mute. Losing detection can
+restore audio even while a meeting continues; window tracking is not a
+guarantee of continued mute.
 
 The full Zoom desktop client is checked using English accessibility controls.
 A Leave or End control and another call control must both be present. A partial
@@ -154,10 +151,15 @@ or Zoom desktop running without an accessible window, scan failures and
 timeouts are **Unknown**, not Inactive. There is no guarantee of instant or
 universal detection.
 
-TV starts muted until playback and all detectors are ready. A detected call,
-Unknown detector or unavailable playback enforces mute. All reasons
-must clear before returning to the previous manual mute preference; ending
-a call does not override manual mute. A mute-application failure is shown
+TV starts muted until playback is ready. A detected call or unavailable
+playback enforces mute. Unknown, initializing or failed detectors show warnings
+but do not force mute or prevent manual toggling once playback is ready.
+The status bar uses short call/detection labels; hover over it for detector details.
+When neither detector finds an active call, it says "No Teams or Zoom calls
+detected." Unavailable detection is still reported separately, so this is not
+a guarantee that no call is in progress.
+When no call is detected, the previous manual mute preference applies; ending
+a call or losing detection does not override manual mute. A mute-application failure is shown
 separately rather than falsely claiming successful protection. Only the
 WebView2 TV host is muted, not system volume or other applications.
 
@@ -202,7 +204,7 @@ released binaries without rebuilding them. Use a fresh `-OutputDirectory`
 for repeat builds; `-CompilerPath` can locate `ISCC.exe` if it is not installed
 in a standard location. The setup bootstrapper is x86 so it can start on all
 three supported architectures; only the selected native app payload is
-installed. This EXE installer is for GitHub distribution, not Store submission;
+installed. This EXE installer is for GitHub distribution;
 it is unsigned unless private signing is explicitly requested as described below.
 
 Installer input-guard tests can be run with
@@ -234,7 +236,7 @@ Self-signing **does not establish public trust or eliminate SmartScreen
 warnings**. Verification accepts only successful Windows Authenticode checks
 or the specific untrusted-root result expected for a private certificate, then
 checks the exact signer and presence of a timestamp. It does not install trust
-roots, change machine policy, or establish Store publisher identity.
+roots or change machine policy.
 
 Validate a signed output with
 `.\tests\Signing.Tests.ps1 -SignedOutputDirectory <output> -CertificateThumbprint <thumbprint>`.
@@ -262,13 +264,8 @@ Never commit PFX/P12 files or upload private keys in release assets; sharing a
 publisher key across apps means a compromise affects every app using that key.
 GitHub Actions signing secrets and automatic publication are not configured.
 
-For Microsoft Store MSIX packaging on **x64, ARM64 and x86**, use
-[`packaging\Build-Store.ps1`](packaging/Build-Store.ps1) and the
-[Store submission guide](packaging/STORE.md). Real Partner Center identity,
-service/branding rights review, privacy-policy hosting and installed-package
-certification are required before submission. Packaging alone is not Store
-approval. See [privacy information](PRIVACY.md) for local data and third-party
-service behavior.
+See [privacy information](PRIVACY.md) for local data and third-party service
+behavior.
 
 Sources:
 - [YouTube TV supported devices/browsers](https://support.google.com/youtubetv/answer/7129767)

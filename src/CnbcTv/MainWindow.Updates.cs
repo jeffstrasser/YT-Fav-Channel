@@ -15,46 +15,21 @@ public partial class MainWindow
     private readonly HttpClient updateClient = UpdateService.CreateClient();
     private DateTimeOffset? previousUpdateCheck;
     private bool checkingUpdate;
-    private bool? packaged;
     private string? updateStatus;
 
     private void StartUpdateChecks()
     {
-        try
-        {
-            packaged = UpdateService.IsPackaged();
-            if (packaged.Value) return;
-            updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
-            updateTimer.Start();
-            _ = CheckForUpdatesAsync(false);
-        }
-        catch (System.ComponentModel.Win32Exception exception)
-        {
-            updateStatus = $"Automatic updates unavailable: {exception.Message}";
-            RenderStatus();
-        }
+        updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
+        updateTimer.Start();
+        _ = CheckForUpdatesAsync(false);
     }
 
-    private async void OnCheckForUpdates(object sender, RoutedEventArgs e)
-    {
-        if (packaged is null)
-        {
-            MessageBox.Show(this, updateStatus ?? "Update availability could not be determined. Restart the app to retry.",
-                "CNBC TV updates", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        if (packaged.Value)
-        {
-            MessageBox.Show(this, "This packaged installation uses Microsoft Store updates. Check Library > Get updates in the Store.",
-                "CNBC TV updates", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+    private async void OnCheckForUpdates(object sender, RoutedEventArgs e) =>
         await CheckForUpdatesAsync(true);
-    }
 
     private async Task CheckForUpdatesAsync(bool manual)
     {
-        if (closing || checkingUpdate || packaged != false
+        if (closing || checkingUpdate
             || !manual && !UpdateSchedule.IsDue(DateTimeOffset.UtcNow, previousUpdateCheck)) return;
         checkingUpdate = true;
         previousUpdateCheck = DateTimeOffset.UtcNow;

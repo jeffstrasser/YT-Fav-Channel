@@ -91,7 +91,7 @@ foreach ($architecture in $architectures) {
     }
     $runtime = Get-Content (Join-Path $stage 'CnbcTv.runtimeconfig.json') -Raw | ConvertFrom-Json
     if (-not $runtime.runtimeOptions.includedFrameworks -or (Test-Path (Join-Path $stage 'AppxManifest.xml'))) {
-        throw 'Installers require the self-contained portable release, not Store staging output.'
+        throw 'Installers require self-contained portable release payloads.'
     }
     if ($CertificateThumbprint) {
         foreach ($file in @('CnbcTv.exe', 'CnbcTv.dll')) {

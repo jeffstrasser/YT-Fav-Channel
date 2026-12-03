@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -119,21 +118,6 @@ internal sealed class UpdateService(HttpClient client)
             throw;
         }
     }
-
-    internal static bool IsPackaged()
-    {
-        var length = 0;
-        var result = GetCurrentPackageFullName(ref length, IntPtr.Zero);
-        return result switch
-        {
-            15700 => false,
-            122 => true,
-            _ => throw new System.ComponentModel.Win32Exception(result, "Could not determine whether Store updates are required.")
-        };
-    }
-
-    [DllImport("kernel32.dll")]
-    private static extern int GetCurrentPackageFullName(ref int length, IntPtr name);
 
     private sealed class Release
     {

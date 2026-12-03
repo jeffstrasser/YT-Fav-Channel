@@ -12,9 +12,9 @@ state, cache and browsing data in its local browser profile. These can contain
 personal information. The app does not copy authentication data out of that
 profile or send local settings to its developer.
 
-Data is stored under the current user's local app data in CnbcTv; Windows may
-redirect this location for a Store installation. The app does not add its own
-encryption to these files. Do not share the settings/browser-profile directory.
+Data is stored under the current user's local app data in CnbcTv. The app does
+not add its own encryption to these files. Do not share the settings/browser-profile
+directory.
 
 ## Automatic call muting
 
@@ -43,7 +43,7 @@ Microsoft privacy statement: https://privacy.microsoft.com/privacystatement
 
 ## Update checks
 
-Non-Store copies contact GitHub's public API when started and about once every
+The app contacts GitHub's public API when started and about once every
 24 hours while running to check this repository's latest stable release.
 GitHub receives ordinary network request information, such as your IP address
 and an app update-checker User-Agent. No Google account, cookies, meeting state
@@ -55,7 +55,6 @@ SHA-256 digest and pinned FuzzyDoodle Software signature, closes the app,
 installs silently for your user account, and starts the installed app again.
 Downloaded installers and diagnostic logs are retained under CnbcTv\Updates
 in local app data; they can be deleted when no update is running.
-Store-packaged copies do not perform GitHub update checks.
 
 GitHub privacy statement:
 https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement
@@ -64,10 +63,10 @@ https://docs.github.com/site-policy/privacy-policies/github-general-privacy-stat
 
 Use the site's sign-out and Google account controls to manage account activity.
 To reset the local browser profile and app preferences, close the app and
-remove its local app data (including CnbcTv\WebView2Probe), or use Windows'
-installed-app reset/uninstall controls where available. This signs you out and
+remove its local app data (including CnbcTv\WebView2Probe). This signs you out and
 discards local preferences; it does not delete data held by Google or Microsoft.
-Uninstalling an unpackaged ZIP build does not automatically remove its data.
+Uninstalling the app or deleting a portable ZIP copy does not automatically
+remove its local app data.
 
 For app support and privacy inquiries, use the repository issue tracker:
 https://github.com/jeffstrasser/youtube-CNBC-desktop/issues
