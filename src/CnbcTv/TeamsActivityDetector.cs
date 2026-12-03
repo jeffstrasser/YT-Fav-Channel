@@ -16,7 +16,8 @@ internal sealed record ActivitySnapshot(ActivityState State, string Detail);
 internal readonly record struct TeamsWindow(int ProcessId, IntPtr Handle);
 
 internal sealed record TeamsObservation(bool Running, bool Accessible, bool Sharing, bool Partial,
-    bool UntrackedCall, IReadOnlyCollection<TeamsWindow> CallWindows);
+    bool UntrackedCall, IReadOnlyCollection<TeamsWindow> CallWindows,
+    IReadOnlyCollection<TeamsWindow>? CameraEffectsWindows = null);
 
 internal sealed class TeamsCallTracker
 {
@@ -52,6 +53,8 @@ internal sealed class TeamsCallTracker
 
         if (observation.CallWindows.Count > 0)
             return new(ActivityState.Active, "English Teams call controls are present, independent of mic/camera state (best-effort).");
+        if (observation.CameraEffectsWindows?.Any(meetingWindows.Contains) == true)
+            return new(ActivityState.Active, "Camera effects are open in the previously detected Teams meeting window (best-effort).");
         if (observation.Partial)
             return new(ActivityState.Unknown, "A Teams Leave/Hang up control is present, but its call toolbar could not be confirmed.");
         if (meetingWindows.Count > 0)
@@ -93,17 +96,24 @@ internal sealed class TeamsActivityDetector
             var shareControls = ButtonNames("Stop sharing", "Stop presenting", "Stop screen sharing",
                 "Stop sharing screen", "Stop sharing your screen", "Stop sharing content");
             var callWindows = new List<TeamsWindow>();
+            var cameraEffectsWindows = new List<TeamsWindow>();
             var sharing = false;
             var partial = false;
             var untrackedCall = false;
             foreach (AutomationElement window in windows)
             {
+                var handle = window.Current.NativeWindowHandle;
+                if (handle != 0
+                    && window.FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.NameProperty, "Effects and settings")) is not null
+                    && window.FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.NameProperty, "More video effects and settings")) is not null)
+                    cameraEffectsWindows.Add(new(window.Current.ProcessId, new IntPtr(handle)));
                 sharing |= window.FindFirst(TreeScope.Descendants, shareControls) is not null;
                 var leave = window.FindFirst(TreeScope.Descendants, hangup);
                 if (leave is not null
                     && window.FindFirst(TreeScope.Descendants, callControls) is not null)
                 {
-                    var handle = window.Current.NativeWindowHandle;
                     if (handle == 0)
                         untrackedCall = true;
                     else
@@ -112,7 +122,7 @@ internal sealed class TeamsActivityDetector
                 else if (leave is not null) partial = true;
             }
 
-            return tracker.Evaluate(new(true, true, sharing, partial, untrackedCall, callWindows), IsAlive);
+            return tracker.Evaluate(new(true, true, sharing, partial, untrackedCall, callWindows, cameraEffectsWindows), IsAlive);
         }
         catch (Exception exception) when (exception is ElementNotAvailableException
             or System.Runtime.InteropServices.COMException or InvalidOperationException

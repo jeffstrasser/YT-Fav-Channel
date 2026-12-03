@@ -1,8 +1,6 @@
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -11,11 +9,22 @@ namespace CnbcTv;
 public partial class MainWindow
 {
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
+    private readonly DispatcherTimer updateStatusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly CancellationTokenSource updateCancellation = new();
     private readonly HttpClient updateClient = UpdateService.CreateClient();
     private DateTimeOffset? previousUpdateCheck;
     private bool checkingUpdate;
     private string? updateStatus;
+    private string? updateError;
+
+    internal void SetUpdateStatus(string status, string? detail = null)
+    {
+        updateStatusTimer.Stop();
+        updateStatus = status;
+        updateError = detail;
+        updateStatusTimer.Start();
+        RenderStatus();
+    }
 
     private void StartUpdateChecks()
     {
@@ -35,8 +44,7 @@ public partial class MainWindow
         previousUpdateCheck = DateTimeOffset.UtcNow;
         try
         {
-            updateStatus = null;
-            RenderStatus();
+            SetUpdateStatus("Checking for updates...");
             var current = Assembly.GetExecutingAssembly().GetName().Version
                 ?? throw new InvalidDataException("The current application version is missing.");
             var service = new UpdateService(updateClient);
@@ -44,10 +52,12 @@ public partial class MainWindow
             if (closing) return;
             if (update is null)
             {
+                SetUpdateStatus("Up to date.");
                 if (manual) MessageBox.Show(this, $"Version {current} is up to date.", "CNBC TV updates",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            SetUpdateStatus($"Update available: {update.Version}.");
             if (MessageBox.Show(this,
                 $"CNBC TV {update.Version} is available (current: {current}).\n\nDownload and install it now? " +
                 "After verification, CNBC TV will close, update silently for your Windows user account, and restart. " +
@@ -56,8 +66,7 @@ public partial class MainWindow
                 "CNBC TV update available", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
                 return;
 
-            updateStatus = "Downloading and verifying the CNBC TV update. Keep this window open; playback can continue.";
-            RenderStatus();
+            SetUpdateStatus("Downloading and verifying the CNBC TV update. Keep this window open; playback can continue.");
             var directory = Path.Combine(SettingsStore.DirectoryPath, "Updates", Guid.NewGuid().ToString("N"));
             var installer = await service.DownloadAsync(update, directory, updateCancellation.Token);
             await UpdateInstaller.StartAsync(installer, update, updateCancellation.Token);
@@ -67,14 +76,12 @@ public partial class MainWindow
         {
             // Closing the app intentionally cancels any in-flight update work.
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or UnauthorizedAccessException
-            or JsonException or CryptographicException or InvalidOperationException or System.ComponentModel.Win32Exception
-            or OperationCanceledException)
+        catch (Exception exception) when (UpdateService.IsExpectedFailure(exception))
         {
             if (closing) return;
-            updateStatus = $"Update failed: {exception.Message} Use ... > Check for updates to retry. No successful installation is assumed.";
-            RenderStatus();
-            if (manual) MessageBox.Show(this, updateStatus, "CNBC TV update failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            var detail = $"{exception.Message} Use ... > Check for updates to retry.";
+            SetUpdateStatus("Update failed.", detail);
+            if (manual) MessageBox.Show(this, detail, "CNBC TV update failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { checkingUpdate = false; }
     }

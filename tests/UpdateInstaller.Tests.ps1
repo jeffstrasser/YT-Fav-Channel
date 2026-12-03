@@ -2,18 +2,49 @@
 param(
     [Parameter(Mandatory = $true)][string]$SignedInstaller,
     [Parameter(Mandatory = $true)][string]$SignedAppDirectory,
-    [Parameter(Mandatory = $true)][version]$Version
+    [Parameter(Mandatory = $true)][version]$Version,
+    [switch]$IsolatedWorker
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$installer = (Resolve-Path $SignedInstaller).Path
+$appDirectory = (Resolve-Path $SignedAppDirectory).Path
+if (-not $IsolatedWorker) {
+    $command = '$ErrorActionPreference = ''Stop''; $ProgressPreference = ''SilentlyContinue''; & ''' +
+        $PSCommandPath.Replace("'", "''") + ''' -SignedInstaller ''' + $installer.Replace("'", "''") +
+        ''' -SignedAppDirectory ''' + $appDirectory.Replace("'", "''") + ''' -Version ''' +
+        $Version.ToString(4) + ''' -IsolatedWorker'
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+    $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand ' +
+        [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $start.WorkingDirectory = $appDirectory
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $worker = [Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $worker.StandardOutput.ReadToEndAsync()
+        $stderr = $worker.StandardError.ReadToEndAsync()
+        if (-not $worker.WaitForExit(120000)) {
+            Stop-Process -Id $worker.Id -Force
+            throw 'Isolated update helper test timed out.'
+        }
+        if ($worker.ExitCode -ne 0) {
+            throw "Update helper failed from the packaged app directory:`n$($stdout.Result)`n$($stderr.Result)"
+        }
+        Write-Output $stdout.Result
+    }
+    finally { $worker.Dispose() }
+    return
+}
 $fixture = Join-Path $root ('artifacts\update handoff test ' + [guid]::NewGuid().ToString('N'))
 [void](New-Item $fixture -ItemType Directory)
 $readyName = 'Local\CnbcTv.UpdateTest.' + [guid]::NewGuid().ToString('N')
 $ready = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $readyName)
-$installer = (Resolve-Path $SignedInstaller).Path
-$appDirectory = (Resolve-Path $SignedAppDirectory).Path
 $testState = [pscustomobject]@{ Parent = $null; SetupCalled = $false; RestartCalled = $false; SetupExitCode = 0 }
 
 # Test the real helper and verifier while intercepting installation and app launch.

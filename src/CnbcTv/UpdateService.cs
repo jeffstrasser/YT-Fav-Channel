@@ -29,10 +29,16 @@ internal sealed class UpdateService(HttpClient client)
         requestTimeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var response = await client.GetAsync(LatestRelease, requestTimeout.Token);
         if (response.StatusCode == HttpStatusCode.NotFound)
-            throw new InvalidDataException("No published stable GitHub release could be found.");
+            throw new InvalidDataException("GitHub update information is unavailable (HTTP 404). " +
+                "The release may not exist, or the repository may be private and require authenticated access.");
         response.EnsureSuccessStatusCode();
         return ParseRelease(await response.Content.ReadAsStringAsync(requestTimeout.Token), current);
     }
+
+    internal static bool IsExpectedFailure(Exception exception) =>
+        exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
+            or JsonException or CryptographicException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or OperationCanceledException;
 
     internal static AppUpdate? ParseRelease(string json, Version current)
     {

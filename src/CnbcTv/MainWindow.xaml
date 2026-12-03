@@ -7,7 +7,8 @@
         WindowStyle="None" ResizeMode="CanResize" Background="Black"
         Loaded="OnLoaded" SourceInitialized="OnSourceInitialized" Closing="OnClosing"
         Closed="OnClosed" LocationChanged="OnBoundsChanged" SizeChanged="OnSizeChanged"
-        Activated="OnActivated" PreviewKeyDown="OnKeyDown">
+        Activated="OnActivated" PreviewKeyDown="OnKeyDown"
+        MouseEnter="OnStatusPointerMoved" MouseMove="OnStatusPointerMoved">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
                         GlassFrameThickness="0" CornerRadius="0" />
@@ -156,10 +157,6 @@
             </StackPanel>
             <Button.ContextMenu>
               <ContextMenu>
-                <MenuItem Header="Reload live CNBC" Click="OnReload" />
-                <MenuItem Header="Open YouTube TV home" Click="OnHome" />
-                <MenuItem Header="Save current page for CNBC" Click="OnSaveChannel" />
-                <Separator />
                 <MenuItem Header="Check for updates" Click="OnCheckForUpdates" />
                 <MenuItem Header="About call protection" Click="OnAbout" />
                 <MenuItem Header="Privacy information" Click="OnPrivacy" />
@@ -187,9 +184,19 @@
     </Border>
     <Border x:Name="RevealStrip" DockPanel.Dock="Top" Height="12" Background="#1B1F25"
             Visibility="Collapsed" MouseEnter="OnRevealStrip" />
-    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="#332B18" Padding="8,3">
-      <TextBlock x:Name="Status" Foreground="White" TextWrapping="Wrap" FontSize="12"
-                 AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking call detectors..." />
+    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="Black" Padding="8,3"
+            Visibility="Collapsed">
+      <Canvas x:Name="StatusViewport" Height="18" ClipToBounds="True"
+              SizeChanged="OnStatusSizeChanged">
+        <TextBlock x:Name="Status" Foreground="White" TextWrapping="NoWrap" FontSize="12"
+                   LineHeight="18" LineStackingStrategy="BlockLineHeight"
+                   SizeChanged="OnStatusSizeChanged"
+                   AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking call detectors...">
+          <TextBlock.RenderTransform>
+            <TranslateTransform x:Name="StatusOffset" />
+          </TextBlock.RenderTransform>
+        </TextBlock>
+      </Canvas>
     </Border>
     <wv:WebView2 x:Name="Player" />
   </DockPanel>

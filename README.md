@@ -56,29 +56,42 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **Mute / Unmute** or `Ctrl+Shift+M`: manual TV mute.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
 - `F6`: reveal and focus controls.
-- **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
-  check for updates, or read protection/privacy information.
+- **...**: check for updates or read protection/privacy information.
 - **... > About CNBC TV**: open a small dialog with the running build number and a
   GitHub project link. There are no nested submenus.
 
-CNBC is the only supported channel. If its channel page changes, open the CNBC
-channel page in YouTube TV, then select **... > Save current page for CNBC** and
-confirm. The app stores only that validated YouTube TV channel page and resolves
-its current visible Live program. It does not guess channel IDs or substitute a
-stream.
+CNBC is the only supported channel. The app automatically opens its saved
+YouTube TV channel page and resolves its current visible Live program. It does
+not guess channel IDs or substitute a stream.
 
 Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.
 Automatic mute stays focusable but locked; it cannot be overridden by the
 mute button or shortcut.
 
+The black bottom status bar appears on mouse activity and hides after three
+seconds of idle, including when maximized. Hovering over the bar keeps it visible.
+Detecting a Teams or Zoom call also keeps it visible until neither call is
+detected, then normal mouse/idle visibility resumes.
+It stays one line tall; overflowing text scrolls horizontally, pausing at each
+end. Errors show a short summary; hover over the bar for the full message and
+call-detection details.
+
 ## Application updates
 
 The app checks the repository's latest stable GitHub release at startup
 and about once every 24 hours while running. **... > Check for updates** checks
 manually. Declining an update leaves the app unchanged; it may be offered at the
-next startup or daily check. Check/download errors are shown in the status bar,
-and a manual retry is available.
+next startup or daily check. The bottom status bar shows "Checking for updates..."
+during a check, then its result, while the bar is revealed. Each update message
+clears after 30 seconds; ordinary status refreshes and mouse activity do not bring
+it back. The next check shows fresh update status. Check/download errors are
+shown without closing the app, and a manual retry is available.
+
+Checks use GitHub's unauthenticated public API. A private repository's releases
+are not accessible this way; GitHub returns HTTP 404. The app reports that access
+failure instead of claiming it is up to date. No credentials are embedded or
+requested by the updater.
 
 Accepting an update downloads the complete unified installer (not a delta patch),
 verifies GitHub's size/SHA-256 and the pinned FuzzyDoodle Software Authenticode
@@ -109,6 +122,10 @@ For an isolated helper check using an already signed release, run
 `.\tests\UpdateInstaller.Tests.ps1 -SignedInstaller <setup.exe> -SignedAppDirectory <signed-payload-directory> -Version <four-part-version>`.
 It verifies real signatures and the exit/install/restart handoff while
 intercepting Setup and app launch, so it does not modify an installation.
+The test starts fresh Windows PowerShell from the supplied packaged app
+directory, including its bundled .NET DLLs. Production starts the helper from
+the update directory, and its compiler explicitly references the running
+Windows PowerShell framework rather than the app's incompatible runtime DLLs.
 
 ## Live startup
 
@@ -124,10 +141,6 @@ policy. If YouTube TV/browser policy requires a user gesture, click the
 site's **Play** button. No authentication, DRM or autoplay-policy bypass,
 cookie copying, User-Agent spoofing or remote-debugging login is used.
 
-To update the saved CNBC channel page, use the site's channel logo to open the
-CNBC page, then select **... > Save current page for CNBC** and confirm.
-Only a validated HTTPS `tv.youtube.com/browse/UC...` page can be saved.
-
 ## Automatic call mute
 
 The app reads English Teams desktop accessibility call controls, not meeting
@@ -135,7 +148,11 @@ or chat contents. The local probe reported Active during a joined call with
 microphone muted and camera off, and Inactive after leaving.
 
 After recognizing a Teams meeting, the app remembers that meeting window.
-If its controls disappear while the window remains open, call state becomes
+The English camera effects panel ("Effects and settings" and "More video
+effects and settings") in that same tracked window keeps the call active
+when it covers the toolbar. Effects in an unrecognized window do not establish
+a call. This panel heuristic still needs validation against live Teams.
+If its controls otherwise disappear while the window remains open, call state becomes
 **Unknown**. Unknown detection does not enforce mute or lock the mute button.
 Recognized call or sharing controls still enforce mute. Losing detection can
 restore audio even while a meeting continues; window tracking is not a
@@ -182,7 +199,7 @@ The app never copies authentication data out of that profile.
 If detector health is Unknown, check the named app window and its
 accessibility controls, or exit it if not needed. Do not interpret
 Unknown as safe to unmute. If live startup fails, use the site's CNBC page
-and confirm/reload the channel page. Sign-in expiry, navigation,
+or restart the app. Sign-in expiry, navigation,
 settings and mute failures are displayed explicitly.
 
 ## Develop and package
