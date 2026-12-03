@@ -41,6 +41,25 @@ endpoint. This does not disable third-party site or runtime data collection.
 Google privacy policy: https://policies.google.com/privacy
 Microsoft privacy statement: https://privacy.microsoft.com/privacystatement
 
+## Update checks
+
+Non-Store copies contact GitHub's public API when started and about once every
+24 hours while running to check this repository's latest stable release.
+GitHub receives ordinary network request information, such as your IP address
+and an app update-checker User-Agent. No Google account, cookies, meeting state
+or local settings are sent with these requests.
+
+Only after you approve an available update does the app download the full
+unified installer from GitHub and its release-asset CDN. It verifies its
+SHA-256 digest and pinned FuzzyDoodle Software signature, closes the app,
+installs silently for your user account, and starts the installed app again.
+Downloaded installers and diagnostic logs are retained under CnbcTv\Updates
+in local app data; they can be deleted when no update is running.
+Store-packaged copies do not perform GitHub update checks.
+
+GitHub privacy statement:
+https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement
+
 ## Your controls
 
 Use the site's sign-out and Google account controls to manage account activity.

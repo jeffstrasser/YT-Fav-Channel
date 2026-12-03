@@ -46,7 +46,7 @@ stop rather than use a workaround.
 
 Move the pointer over the TV or its narrow top edge to reveal the controls;
 they hide after idle, but not while hovered, keyboard-focused, maximized or
-filling the work area. Drag the **CNBC TV** title area to move the window;
+filling the work area. Drag anywhere on the title bar outside its buttons to move the window;
 dragging from full-size restores a smaller window. Resize
 using the window edges. `Alt+F4` or **X** closes it.
 
@@ -56,6 +56,8 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **...**: reload CNBC live, open YouTube TV home, save a CNBC channel page,
   read protection/privacy information, or open Microsoft's WebView2 runtime
   download page if the runtime is missing.
+- **... > About CNBC TV**: view the running build number and open the GitHub project
+  in your default browser.
 
 CNBC is the only supported channel. If its channel page changes, open the CNBC
 channel page in YouTube TV, then select **... > Save current page for CNBC** and
@@ -67,6 +69,45 @@ Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.
 Automatic mute stays focusable but locked; it cannot be overridden by the
 mute button or shortcut.
+
+## Application updates
+
+Non-Store builds check the repository's latest stable GitHub release at startup
+and about once every 24 hours while running. **... > Check for updates** checks
+manually. Declining an update leaves the app unchanged; it may be offered at the
+next startup or daily check. Check/download errors are shown in the status bar,
+and a manual retry is available. Packaged Store builds use Store updates and
+do not contact GitHub for updates.
+
+Accepting an update downloads the complete unified installer (not a delta patch),
+verifies GitHub's size/SHA-256 and the pinned FuzzyDoodle Software Authenticode
+signer, then closes the app and runs Setup silently for the current Windows user.
+A separate helper waits for the app process to exit before installing; it
+checks the download and signature again before execution. Setup's normal
+single-instance guard still applies. The installed app restarts after success.
+No administrator access, silent forced process termination, or trust-store
+changes are used.
+
+Settings and sign-in stay in local app data. For a portable ZIP copy, the
+update installs/updates the per-user app and starts that installed copy; it does
+not overwrite the portable folder. Logs and downloaded files are retained in
+`%LOCALAPPDATA%\CnbcTv\Updates\<attempt>`; remove old attempt folders only when
+no update is running. Installation/helper failures show a message with the log
+location rather than claiming success. A blocked PowerShell helper or a missing
+or incorrectly signed installer prevents updating; the app exposes an error.
+Self-signing still does not establish public trust or eliminate Windows warnings.
+
+Release publishers must include the numeric version tag's unified
+`cnbc-tv-<tag>-setup.exe`, GitHub's SHA-256 asset digest, matching Windows file
+version and the expected signing key. Drafts, prereleases, older/equal versions,
+unsigned packages and unexpected publishers are not installed. Signing-key
+rotation requires shipping an app update with the new trusted fingerprint first.
+The first updater-enabled release must be installed manually on older copies.
+
+For an isolated helper check using an already signed release, run
+`.\tests\UpdateInstaller.Tests.ps1 -SignedInstaller <setup.exe> -SignedAppDirectory <signed-payload-directory> -Version <four-part-version>`.
+It verifies real signatures and the exit/install/restart handoff while
+intercepting Setup and app launch, so it does not modify an installation.
 
 ## Live startup
 

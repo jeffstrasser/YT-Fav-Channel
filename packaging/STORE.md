@@ -86,6 +86,9 @@ test identity (never submit that output), run:
   silently installs software. If certification requires offline or automatic
   provisioning, resolve that before submission rather than assuming WebView2
   is present. Fixed-version WebView2 is not configured by this packaging.
+- **Updates:** packaged processes disable GitHub update checks and installer
+  downloads. Keep distribution and updates in the Store. Verify that **Check
+  for updates** directs the installed package's user to Store updates.
 
 ## Certification and installed-package checks
 

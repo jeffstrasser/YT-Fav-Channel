@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        BuildNumberMenuItem.Header = typeof(App).Assembly.GetName().Version is { } build
+            ? $"Build {build}" : "Build information unavailable";
         try
         {
             settings = SettingsStore.Load();
@@ -101,6 +103,7 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        StartUpdateChecks();
         detectorTimer.Start();
         OnDetectorTick(sender, e);
         ShowControls();
@@ -339,7 +342,7 @@ public partial class MainWindow : Window
         var reason = string.Join(" ", reasons);
         MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
-        var messages = new[] { muteFailure, configurationError, error, reason, notice }.Where(text => !string.IsNullOrWhiteSpace(text));
+        var messages = new[] { muteFailure, configurationError, error, reason, notice, updateStatus }.Where(text => !string.IsNullOrWhiteSpace(text));
         Status.Text = string.Join(" ", messages);
         StatusBar.Visibility = Status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -490,18 +493,22 @@ public partial class MainWindow : Window
             }
         }.ShowDialog();
     }
-    private void OnInstallWebView2(object sender, RoutedEventArgs e)
+    private void OnOpenProject(object sender, RoutedEventArgs e) =>
+        OpenExternalPage("https://github.com/jeffstrasser/youtube-CNBC-desktop", "The GitHub project");
+    private void OnInstallWebView2(object sender, RoutedEventArgs e) =>
+        OpenExternalPage("https://developer.microsoft.com/microsoft-edge/webview2/", "Microsoft's WebView2 download page");
+    private void OpenExternalPage(string address, string description)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/")
+            using var process = Process.Start(new ProcessStartInfo(address)
             {
                 UseShellExecute = true
             }) ?? throw new InvalidOperationException("Windows did not open the browser.");
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
-            error = $"Microsoft's WebView2 download page could not be opened: {exception.Message}";
+            error = $"{description} could not be opened: {exception.Message}";
             RenderStatus();
         }
     }
@@ -542,6 +549,9 @@ public partial class MainWindow : Window
     private void OnClosing(object? sender, CancelEventArgs e) { closing = true; SaveSettings(); }
     private void OnClosed(object? sender, EventArgs e)
     {
+        updateTimer.Stop();
+        updateCancellation.Cancel();
+        updateClient.Dispose();
         hideTimer.Stop(); liveTimer.Stop(); detectorTimer.Stop(); saveTimer.Stop();
         Player.Dispose();
     }
