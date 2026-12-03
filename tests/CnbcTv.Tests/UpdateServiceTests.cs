@@ -82,6 +82,29 @@ public class UpdateServiceTests
             new UpdateService(client).CheckAsync(new(5, 0, 0, 0), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task InaccessibleReleaseIsHandledWithoutReportingUpToDate()
+    {
+        using var client = new HttpClient(new Handler(_ => new(HttpStatusCode.NotFound)));
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new UpdateService(client).CheckAsync(new(7, 0, 0, 0), CancellationToken.None));
+        Assert.True(UpdateService.IsExpectedFailure(exception));
+        Assert.Contains("404", exception.Message);
+        Assert.Contains("private", exception.Message);
+    }
+
+    [Fact]
+    public async Task InvalidInstallerMetadataIsAHandledUpdateFailure()
+    {
+        using var client = new HttpClient(new Handler(_ => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(Release("8", assetCount: 0))
+        }));
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new UpdateService(client).CheckAsync(new(7, 0, 0, 0), CancellationToken.None));
+        Assert.True(UpdateService.IsExpectedFailure(exception));
+    }
+
     [Theory]
     [InlineData(false, 0, true)]
     [InlineData(true, 0, false)]

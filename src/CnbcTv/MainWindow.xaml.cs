@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeStatusBar();
         try
         {
             settings = SettingsStore.Load();
@@ -128,7 +129,7 @@ public partial class MainWindow : Window
             core.NewWindowRequested += (_, args) =>
             {
                 args.Handled = true;
-                notice = "A site popup was blocked. Open YouTube TV home to sign in normally; no embedded-login workaround is provided.";
+                notice = "A site popup was blocked. Sign in through the YouTube TV page; no embedded-login workaround is provided.";
                 RenderStatus();
             };
             core.PermissionRequested += (_, args) =>
@@ -345,10 +346,17 @@ public partial class MainWindow : Window
         var details = string.Join(" ", reportedDetectors.Select(d => $"{d.Name}: {d.Snapshot.Detail}"));
         MuteButton.ToolTip = $"{details} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
-        var messages = new[] { muteFailure, configurationError, error, reason, notice, updateStatus }.Where(text => !string.IsNullOrWhiteSpace(text));
-        Status.Text = string.Join(" ", messages);
-        Status.ToolTip = string.IsNullOrEmpty(details) ? null : details;
-        StatusBar.Visibility = Status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var messages = new[] { updateStatus, StatusText.SummarizeError(muteFailure),
+            StatusText.SummarizeError(configurationError), StatusText.SummarizeError(error), reason, notice };
+        var text = string.Join(" ", messages.Where(message => !string.IsNullOrWhiteSpace(message))).ReplaceLineEndings(" ");
+        if (Status.Text != text)
+        {
+            Status.Text = text;
+            RestartStatusScroll();
+        }
+        var fullDetails = new[] { updateError ?? updateStatus, muteFailure, configurationError, error, reason, notice, details };
+        StatusBar.ToolTip = string.Join("\n", fullDetails.Where(message => !string.IsNullOrWhiteSpace(message)));
+        RefreshStatusBarVisibility();
     }
 
     private void ShowControls()
@@ -359,7 +367,7 @@ public partial class MainWindow : Window
         hideTimer.Start();
     }
 
-    private void OnRevealStrip(object sender, MouseEventArgs e) => ShowControls();
+    private void OnRevealStrip(object sender, MouseEventArgs e) { ShowControls(); ShowStatusBar(); }
 
     private void OnHideControls(object? sender, EventArgs e)
     {
@@ -389,7 +397,7 @@ public partial class MainWindow : Window
         string message;
         try { message = e.TryGetWebMessageAsString(); }
         catch (ArgumentException) { return; }
-        if (message == "pointer") ShowControls();
+        if (message == "pointer") { ShowControls(); ShowStatusBar(); }
         else if (message == "focus") { ShowControls(); MuteButton.Focus(); }
         else if (message == "mute") OnMute(this, new RoutedEventArgs());
         else if (message == "pin") TogglePin();
@@ -447,29 +455,6 @@ public partial class MainWindow : Window
     private void OnMenu(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } button) { menu.PlacementTarget = button; menu.IsOpen = true; }
-    }
-    private void OnReload(object sender, RoutedEventArgs e) => ReloadLive();
-    private void OnHome(object sender, RoutedEventArgs e)
-    {
-        liveTimer.Stop();
-        notice = "Open CNBC in YouTube TV, then save its channel page to use for live startup.";
-        Player.CoreWebView2?.Navigate("https://tv.youtube.com/");
-        RenderStatus();
-    }
-    private void OnSaveChannel(object sender, RoutedEventArgs e)
-    {
-        var path = Player.Source?.GetLeftPart(UriPartial.Path);
-        if (path is null || !SettingsStore.IsChannelPage(path))
-        {
-            error = "Open the CNBC channel page first. A program URL cannot be saved as a live channel.";
-            RenderStatus();
-            return;
-        }
-        if (MessageBox.Show(this, "Confirm this is the CNBC channel page to open for CNBC.", "CNBC TV",
-            MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        settings.SetCnbcChannelPage(path);
-        SaveSettings();
-        ReloadLive();
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. Only a detected call or unavailable playback locks mute. Unknown or failed detection shows a warning but leaves manual mute available once playback is ready. Your previous manual preference returns when no call is detected, even if detection was lost during an ongoing call. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
@@ -623,6 +608,8 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         updateTimer.Stop();
+        updateStatusTimer.Stop();
+        statusHideTimer.Stop();
         updateCancellation.Cancel();
         updateClient.Dispose();
         hideTimer.Stop(); liveTimer.Stop(); detectorTimer.Stop(); saveTimer.Stop();
