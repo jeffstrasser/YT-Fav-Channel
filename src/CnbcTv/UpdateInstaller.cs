@@ -38,6 +38,7 @@ internal static class UpdateInstaller
         {
             FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
                 @"WindowsPowerShell\v1.0\powershell.exe"),
+            WorkingDirectory = Path.GetDirectoryName(installer)!,
             UseShellExecute = false,
             CreateNoWindow = true
         };

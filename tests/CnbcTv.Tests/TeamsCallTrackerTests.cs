@@ -8,6 +8,40 @@ public class TeamsCallTrackerTests
     private static readonly TeamsWindow Second = new(7, new IntPtr(102));
     private static readonly TeamsObservation Idle = new(true, true, false, false, false, []);
 
+    [Fact]
+    public void CameraEffectsInAKnownMeetingKeepTvMutedUntilMeetingCloses()
+    {
+        var tracker = new TeamsCallTracker();
+        var policy = new MutePolicy(false);
+        policy.SetPlaybackReady(true);
+        policy.UpdateZoomDesktop(ActivityState.Inactive);
+        var open = new HashSet<TeamsWindow> { First };
+        policy.UpdateTeams(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains).State);
+        policy.UpdateTeams(tracker.Evaluate(Idle with { CameraEffectsWindows = [First], Partial = true }, open.Contains).State);
+        Assert.Equal(ActivityState.Active, policy.Teams);
+        Assert.True(policy.EffectiveMuted);
+        Assert.False(policy.TryToggleManual());
+
+        policy.UpdateTeams(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains).State);
+        Assert.True(policy.EffectiveMuted);
+        open.Clear();
+        policy.UpdateTeams(tracker.Evaluate(Idle with { CameraEffectsWindows = [First] }, open.Contains).State);
+        Assert.Equal(ActivityState.Inactive, policy.Teams);
+        Assert.False(policy.EffectiveMuted);
+    }
+
+    [Fact]
+    public void CameraEffectsOutsideAKnownMeetingDoNotCountAsACall()
+    {
+        var tracker = new TeamsCallTracker();
+        var open = new HashSet<TeamsWindow> { First, Second };
+        Assert.Equal(ActivityState.Inactive,
+            tracker.Evaluate(Idle with { CameraEffectsWindows = [First] }, open.Contains).State);
+        tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains);
+        Assert.Equal(ActivityState.Unknown,
+            tracker.Evaluate(Idle with { CameraEffectsWindows = [Second] }, open.Contains).State);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

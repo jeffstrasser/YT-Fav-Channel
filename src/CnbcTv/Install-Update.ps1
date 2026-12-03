@@ -13,7 +13,14 @@ $log = Join-Path $PSScriptRoot 'update.log'
 $installerLock = $null
 try {
     Add-Type -AssemblyName PresentationFramework
-    Add-Type -Path (Join-Path $PSScriptRoot 'InstallerSignature.cs')
+    $verifier = Join-Path $PSScriptRoot 'InstallerSignature.cs'
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        # Do not let CodeDOM resolve System.dll from a self-contained .NET app folder.
+        Add-Type -Path $verifier -ReferencedAssemblies ([IO.InvalidDataException].Assembly.Location)
+    }
+    else {
+        Add-Type -Path $verifier
+    }
     $installerLock = [IO.File]::Open($InstallerPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     if ($ExpectedHash -notmatch '^[0-9a-fA-F]{64}$' -or
         (Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash -ne $ExpectedHash) {

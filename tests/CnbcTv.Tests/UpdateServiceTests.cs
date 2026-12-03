@@ -162,6 +162,7 @@ public class UpdateServiceTests
         var update = new AppUpdate(new(6, 0, 0, 0), new("https://github.com/test"), 1, new string('a', 64));
         var start = UpdateInstaller.CreateStartInfo(path, update, @"Local\test");
         Assert.False(start.UseShellExecute);
+        Assert.Equal(Path.GetDirectoryName(path), start.WorkingDirectory);
         Assert.Equal(path, start.ArgumentList[start.ArgumentList.IndexOf("-InstallerPath") + 1]);
         Assert.Equal(Environment.ProcessId.ToString(), start.ArgumentList[start.ArgumentList.IndexOf("-ParentId") + 1]);
         Assert.Equal("6.0.0.0", start.ArgumentList[start.ArgumentList.IndexOf("-ExpectedVersion") + 1]);
