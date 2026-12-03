@@ -162,10 +162,64 @@ for repeat builds; `-CompilerPath` can locate `ISCC.exe` if it is not installed
 in a standard location. The setup bootstrapper is x86 so it can start on all
 three supported architectures; only the selected native app payload is
 installed. This EXE installer is for GitHub distribution, not Store submission;
-it is not Authenticode-signed.
+it is unsigned unless private signing is explicitly requested as described below.
 
 Installer input-guard tests can be run with
 `.\tests\InstallerPackaging.Tests.ps1 -CompilerPath 'C:\path\to\ISCC.exe'`.
+
+### Private publisher signing
+
+The reusable private publisher identity is **FuzzyDoodle Software**. Use an
+explicit code-signing certificate thumbprint from the current user's Personal
+certificate store; the build never chooses a certificate by a fuzzy name.
+See `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert` for local identities.
+
+```powershell
+.\packaging\Build-Installer.ps1 -ReleaseNumber 4 `
+  -CertificateThumbprint 'YOUR_40_CHARACTER_CERTIFICATE_THUMBPRINT' `
+  -SignToolPath 'C:\path\to\Windows SDK\signtool.exe' `
+  -OutputDirectory '.\artifacts\privately-signed-4'
+```
+
+This signs and SHA-256 timestamps `CnbcTv.exe` and `CnbcTv.dll` for all three
+architectures, plus Setup, its temporary copies, and the uninstaller via Inno's
+signing hook. Third-party binaries retain their original signatures. The input
+ZIPs are unchanged; signed ZIPs and new checksums are generated in the output's
+`signed-archives` folder. Signing/timestamp/integrity errors stop the build;
+it never silently falls back to unsigned output. The public `.cer` file can be
+shared, but contains no private key. No existing GitHub assets are replaced.
+
+Self-signing **does not establish public trust or eliminate SmartScreen
+warnings**. Verification accepts only successful Windows Authenticode checks
+or the specific untrusted-root result expected for a private certificate, then
+checks the exact signer and presence of a timestamp. It does not install trust
+roots, change machine policy, or establish Store publisher identity.
+
+Validate a signed output with
+`.\tests\Signing.Tests.ps1 -SignedOutputDirectory <output> -CertificateThumbprint <thumbprint>`.
+This includes rejecting modified executable contents and the wrong publisher.
+Native installer testing on each target architecture is still required.
+
+Keep the private key in `Cert:\CurrentUser\My`. To create an encrypted backup,
+run the following **interactively**, outside CI, using a non-synced backup path:
+
+```powershell
+.\packaging\Backup-SigningCertificate.ps1 `
+  -CertificateThumbprint 'YOUR_40_CHARACTER_CERTIFICATE_THUMBPRINT' `
+  -BackupDirectory "$env:USERPROFILE\CodeSigningBackups\FuzzyDoodleSoftware"
+```
+
+The password is entered through a hidden terminal prompt, not a command argument,
+environment variable or chat message. The script exports AES-256-encrypted PFX,
+restores it in memory, and verifies that the restored private key can sign.
+Keep the password separately and copy the backup to secure offline storage.
+New backup directories are restricted to the current user and SYSTEM.
+If verification was interrupted after the PFX was exported, rerun the same
+backup command with `-VerifyExisting` and enter its original password. This
+restores and checks the existing backup without overwriting it.
+Never commit PFX/P12 files or upload private keys in release assets; sharing a
+publisher key across apps means a compromise affects every app using that key.
+GitHub Actions signing secrets and automatic publication are not configured.
 
 For Microsoft Store MSIX packaging on **x64, ARM64 and x86**, use
 [`packaging\Build-Store.ps1`](packaging/Build-Store.ps1) and the

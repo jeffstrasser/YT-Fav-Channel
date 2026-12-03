@@ -17,7 +17,7 @@ AppId=CnbcTv.Desktop
 AppName=CNBC TV
 AppVersion={#ReleaseNumber}
 AppVerName=CNBC TV {#ReleaseNumber}
-AppPublisher=jeffstrasser
+AppPublisher=FuzzyDoodle Software
 AppSupportURL=https://github.com/jeffstrasser/youtube-CNBC-desktop/issues
 VersionInfoVersion={#ReleaseNumber}.0.0.0
 DefaultDirName={localappdata}\Programs\CnbcTv
@@ -38,6 +38,10 @@ Compression=lzma2/normal
 SolidCompression=yes
 OutputDir={#InstallerOutput}
 OutputBaseFilename=cnbc-tv-{#ReleaseNumber}-setup
+#ifdef PrivateSigning
+SignTool=FuzzyDoodle
+SignedUninstaller=yes
+#endif
 
 [Messages]
 WelcomeLabel2=This will install CNBC TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64, ARM64 or x86 build for your PC.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying CNBC are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, use the app's Install WebView2 runtime menu item, then restart the app.

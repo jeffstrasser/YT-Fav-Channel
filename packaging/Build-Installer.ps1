@@ -5,7 +5,9 @@ param(
     [int]$ReleaseNumber,
     [string]$ArchiveDirectory,
     [string]$OutputDirectory,
-    [string]$CompilerPath
+    [string]$CompilerPath,
+    [string]$CertificateThumbprint,
+    [string]$SignToolPath
 )
 
 Set-StrictMode -Version Latest
@@ -36,6 +38,19 @@ if (-not $CompilerPath -or -not (Test-Path $CompilerPath)) {
     throw 'Install Inno Setup 6.7 or later, or pass -CompilerPath pointing to ISCC.exe.'
 }
 $CompilerPath = (Resolve-Path $CompilerPath).Path
+if ($SignToolPath -and -not $CertificateThumbprint) {
+    throw 'CertificateThumbprint is required when SignToolPath is supplied.'
+}
+if ($CertificateThumbprint) {
+    . (Join-Path $PSScriptRoot 'Signing.ps1')
+    $certificate = Get-SigningCertificate $CertificateThumbprint
+    if (-not $SignToolPath) {
+        $tool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+        if ($tool) { $SignToolPath = $tool.Source }
+    }
+    if (-not $SignToolPath) { throw 'Provide -SignToolPath to Windows SDK signtool.exe.' }
+    $SignToolPath = (Resolve-Path $SignToolPath).Path
+}
 $checksums = @{}
 foreach ($line in Get-Content (Join-Path $ArchiveDirectory "SHA256SUMS-$ReleaseNumber.txt")) {
     if ($line -notmatch '^([a-fA-F0-9]{64})  ([A-Za-z0-9.-]+)$' -or $checksums.ContainsKey($Matches[2])) {
@@ -78,9 +93,27 @@ foreach ($architecture in $architectures) {
     if (-not $runtime.runtimeOptions.includedFrameworks -or (Test-Path (Join-Path $stage 'AppxManifest.xml'))) {
         throw 'Installers require the self-contained portable release, not Store staging output.'
     }
+    if ($CertificateThumbprint) {
+        foreach ($file in @('CnbcTv.exe', 'CnbcTv.dll')) {
+            Invoke-FileSigning (Join-Path $stage $file) $CertificateThumbprint $SignToolPath
+        }
+    }
 }
 $payloadRoot = Join-Path $OutputDirectory 'payload'
-& $CompilerPath /Qp "/DReleaseNumber=$ReleaseNumber" "/DPayloadDir=$payloadRoot" `
+$signingArguments = @()
+if ($CertificateThumbprint) {
+    function Quote-Inno([string]$Value) {
+        if ($Value.Contains('"')) { throw 'Quotes in signing tool paths are not supported.' }
+        return '$q' + $Value.Replace('$', '$$') + '$q'
+    }
+    $powershell = Join-Path $PSHOME 'powershell.exe'
+    if (-not (Test-Path $powershell)) { $powershell = Join-Path $PSHOME 'pwsh.exe' }
+    $command = (Quote-Inno $powershell) + ' -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' +
+        (Quote-Inno (Join-Path $PSScriptRoot 'Sign-File.ps1')) + ' -CertificateThumbprint ' +
+        $CertificateThumbprint + ' -SignToolPath ' + (Quote-Inno $SignToolPath) + ' -Path $f'
+    $signingArguments = @('/DPrivateSigning', "/SFuzzyDoodle=$command")
+}
+& $CompilerPath @signingArguments /Qp "/DReleaseNumber=$ReleaseNumber" "/DPayloadDir=$payloadRoot" `
     "/DInstallerOutput=$OutputDirectory" (Join-Path $PSScriptRoot 'CnbcTv.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Universal installer compilation failed.' }
 $name = "cnbc-tv-$ReleaseNumber-setup.exe"
@@ -90,7 +123,21 @@ if ($installer.VersionInfo.FileVersion.Trim() -ne "$ReleaseNumber.0.0.0" -or
     $installer.VersionInfo.ProductVersion.Trim() -ne "$ReleaseNumber") {
     throw 'Installer version mismatch.'
 }
+if ($CertificateThumbprint) {
+    Assert-FileSignature $installer.FullName $CertificateThumbprint
+    Export-Certificate -Cert $certificate -FilePath (Join-Path $OutputDirectory 'FuzzyDoodle-Software.cer') | Out-Null
+    $archives = New-Item (Join-Path $OutputDirectory 'signed-archives') -ItemType Directory
+    $archiveHashes = foreach ($architecture in $architectures) {
+        $archiveName = "cnbc-tv-$ReleaseNumber-win-$architecture.zip"
+        $archivePath = Join-Path $archives.FullName $archiveName
+        [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $payloadRoot $architecture), $archivePath)
+        '{0}  {1}' -f (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant(), $archiveName
+    }
+    [IO.File]::WriteAllLines((Join-Path $archives.FullName "SHA256SUMS-$ReleaseNumber.txt"),
+        [string[]]$archiveHashes, [Text.UTF8Encoding]::new($false))
+}
 $hashLine = '{0}  {1}' -f (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $name
 [IO.File]::WriteAllLines((Join-Path $OutputDirectory "SHA256SUMS-$ReleaseNumber-installer.txt"),
     [string[]]@($hashLine), [Text.UTF8Encoding]::new($false))
-Write-Output "Unsigned universal per-user installer created: $($installer.FullName)"
+$signingState = if ($CertificateThumbprint) { 'Privately signed and timestamped' } else { 'Unsigned' }
+Write-Output "$signingState universal per-user installer created: $($installer.FullName)"
