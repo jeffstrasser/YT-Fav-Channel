@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -30,13 +31,11 @@ public partial class MainWindow : Window
     private string? notice;
     private string? muteFailure;
     private string? configurationError;
-    private const string LockedNotice = "Unmute is locked while a call, unknown detector or unavailable playback requires muting.";
+    private const string LockedNotice = "Mute is locked.";
 
     public MainWindow()
     {
         InitializeComponent();
-        BuildNumberMenuItem.Header = typeof(App).Assembly.GetName().Version is { } build
-            ? $"Build {build}" : "Build information unavailable";
         try
         {
             settings = SettingsStore.Load();
@@ -51,7 +50,7 @@ public partial class MainWindow : Window
         detectors =
         [
             new("Teams", new TeamsActivityDetector().Inspect, mute.UpdateTeams),
-            new("Zoom desktop", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop)
+            new("Zoom", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop)
         ];
         Topmost = settings.AlwaysOnTop;
         PinButton.IsChecked = Topmost;
@@ -336,14 +335,17 @@ public partial class MainWindow : Window
         if (notice == LockedNotice && !mute.Enforced) notice = null;
         MuteButton.Content = muteFailure is not null ? "Mute failed"
             : mute.Enforced ? "Muted (locked)" : mute.UserMuted ? "Unmute" : "Mute";
-        var reasons = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive)
-            .Select(d => d.Snapshot.State == ActivityState.Active
-                ? $"{d.Name} call detected." : $"{d.Name} detector unknown: {d.Snapshot.Detail}").ToArray();
-        var reason = string.Join(" ", reasons);
-        MuteButton.ToolTip = $"{reason} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
+        var reportedDetectors = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive).ToArray();
+        var reason = string.Join(" ", reportedDetectors.Select(d => d.Snapshot.State == ActivityState.Active
+            ? $"{d.Name} call detected." : $"{d.Name} detection unavailable."));
+        if (!reportedDetectors.Any(d => d.Snapshot.State == ActivityState.Active))
+            reason = $"No Teams or Zoom calls detected. {reason}".TrimEnd();
+        var details = string.Join(" ", reportedDetectors.Select(d => $"{d.Name}: {d.Snapshot.Detail}"));
+        MuteButton.ToolTip = $"{details} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
         var messages = new[] { muteFailure, configurationError, error, reason, notice, updateStatus }.Where(text => !string.IsNullOrWhiteSpace(text));
         Status.Text = string.Join(" ", messages);
+        Status.ToolTip = string.IsNullOrEmpty(details) ? null : details;
         StatusBar.Visibility = Status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -468,7 +470,7 @@ public partial class MainWindow : Window
         ReloadLive();
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
-        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. A detected Teams meeting stays muted if its controls disappear while its window remains open. Closing or replacing that window can release mute, even if a call continues. Hidden, changed or localized controls can be missed. Unknown/failing detection keeps TV muted. Your previous manual preference returns when all reasons clear.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
+        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. Only a detected call or unavailable playback locks mute. Unknown or failed detection shows a warning but leaves manual mute available once playback is ready. Your previous manual preference returns when no call is detected, even if detection was lost during an ongoing call. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
             "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
     private void OnPrivacy(object sender, RoutedEventArgs e)
     {
@@ -491,6 +493,42 @@ public partial class MainWindow : Window
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Margin = new Thickness(12)
             }
+        }.ShowDialog();
+    }
+    private void OnAboutApp(object sender, RoutedEventArgs e)
+    {
+        var projectLink = new Hyperlink(new Run("GitHub project"))
+        {
+            ToolTip = "https://github.com/jeffstrasser/youtube-CNBC-desktop"
+        };
+        projectLink.Click += OnOpenProject;
+        var content = new StackPanel { Margin = new Thickness(16) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "CNBC TV", FontSize = 18, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 8)
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = typeof(App).Assembly.GetName().Version is { } build
+                ? $"Build {build}" : "Build information unavailable"
+        });
+        content.Children.Add(new TextBlock
+        {
+            Inlines = { projectLink }, Margin = new Thickness(0, 8, 0, 0)
+        });
+        content.Children.Add(new Button
+        {
+            Content = "Close", IsDefault = true, IsCancel = true, MinWidth = 72,
+            Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 16, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right
+        });
+        new Window
+        {
+            Owner = this, Title = "About CNBC TV", Width = 320,
+            SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false, Content = content
         }.ShowDialog();
     }
     private void OnOpenProject(object sender, RoutedEventArgs e) =>

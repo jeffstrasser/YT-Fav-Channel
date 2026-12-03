@@ -11,7 +11,7 @@ public class TeamsCallTrackerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void HiddenControlsStayMutedUntilTheDetectedWindowCloses(bool manuallyMuted)
+    public void HiddenControlsReportUnknownButReleaseManualMute(bool manuallyMuted)
     {
         var tracker = new TeamsCallTracker();
         var policy = new MutePolicy(manuallyMuted);
@@ -23,12 +23,14 @@ public class TeamsCallTrackerTests
         Assert.True(policy.EffectiveMuted);
         policy.UpdateTeams(tracker.Evaluate(Idle, open.Contains).State);
         Assert.Equal(ActivityState.Unknown, policy.Teams);
-        Assert.True(policy.EffectiveMuted);
-        Assert.False(policy.TryToggleManual());
+        Assert.False(policy.Enforced);
+        Assert.Equal(manuallyMuted, policy.EffectiveMuted);
+        Assert.True(policy.TryToggleManual());
+        Assert.Equal(!manuallyMuted, policy.EffectiveMuted);
         open.Clear();
         policy.UpdateTeams(tracker.Evaluate(Idle, open.Contains).State);
         Assert.Equal(ActivityState.Inactive, policy.Teams);
-        Assert.Equal(manuallyMuted, policy.EffectiveMuted);
+        Assert.Equal(!manuallyMuted, policy.EffectiveMuted);
     }
 
     [Fact]

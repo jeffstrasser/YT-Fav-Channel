@@ -6,7 +6,7 @@ public sealed class MutePolicy(bool userMuted)
     public ActivityState Teams { get; private set; } = ActivityState.Unknown;
     public ActivityState ZoomDesktop { get; private set; } = ActivityState.Unknown;
     public bool PlaybackReady { get; private set; }
-    public bool Enforced => Teams != ActivityState.Inactive || ZoomDesktop != ActivityState.Inactive || !PlaybackReady;
+    public bool Enforced => Teams == ActivityState.Active || ZoomDesktop == ActivityState.Active || !PlaybackReady;
     public bool EffectiveMuted => UserMuted || Enforced;
 
     public void UpdateTeams(ActivityState state)

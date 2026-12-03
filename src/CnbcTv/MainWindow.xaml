@@ -165,11 +165,7 @@
                 <MenuItem Header="Privacy information" Click="OnPrivacy" />
                 <MenuItem Header="Install WebView2 runtime..." Click="OnInstallWebView2" />
                 <Separator />
-                <MenuItem Header="About CNBC TV">
-                  <MenuItem x:Name="BuildNumberMenuItem" IsEnabled="False" />
-                  <MenuItem Header="GitHub project" Click="OnOpenProject"
-                            ToolTip="https://github.com/jeffstrasser/youtube-CNBC-desktop" />
-                </MenuItem>
+                <MenuItem Header="About CNBC TV" Click="OnAboutApp" />
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
