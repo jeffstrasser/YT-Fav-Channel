@@ -1,0 +1,75 @@
+# Privacy information
+
+CNBC TV opens YouTube TV in Microsoft Edge WebView2. A qualifying subscription
+and your own sign-in are required. The app does not provide television content
+or subscription rights.
+
+## Local app data
+
+The app saves mute and always-on-top preferences, window position and size, and
+the saved CNBC channel page locally. WebView2 separately stores cookies, sign-in
+state, cache and browsing data in its local browser profile. These can contain
+personal information. The app does not copy authentication data out of that
+profile or send local settings to its developer.
+
+Data is stored under the current user's local app data in CnbcTv; Windows may
+redirect this location for a Store installation. The app does not add its own
+encryption to these files. Do not share the settings/browser-profile directory.
+
+## Automatic call muting
+
+While the app is running, it looks for Teams and Zoom desktop processes and
+reads English accessibility button names to infer call and screen-sharing
+activity. It temporarily tracks Teams process IDs and meeting window handles.
+These observations stay in memory and are not saved or sent to the developer.
+It does not read meeting/chat messages or browser tabs for call detection, and
+does not capture screen, microphone or camera media. WebView2 camera and
+microphone permission requests are denied.
+
+Detection is best-effort, not a privacy or audio-safety guarantee. Browser calls
+are not detected. Close the app to stop its call-activity checks.
+
+## Third-party services
+
+Pages loaded in WebView2 communicate directly with Google/YouTube and their
+service providers, which can receive account information, cookies, IP addresses
+and viewing activity under their own privacy policies and terms. WebView2
+runtime installation, updates and diagnostics are governed by Microsoft.
+The app has no developer-operated analytics, advertising SDK or telemetry
+endpoint. This does not disable third-party site or runtime data collection.
+
+Google privacy policy: https://policies.google.com/privacy
+Microsoft privacy statement: https://privacy.microsoft.com/privacystatement
+
+## Update checks
+
+Non-Store copies contact GitHub's public API when started and about once every
+24 hours while running to check this repository's latest stable release.
+GitHub receives ordinary network request information, such as your IP address
+and an app update-checker User-Agent. No Google account, cookies, meeting state
+or local settings are sent with these requests.
+
+Only after you approve an available update does the app download the full
+unified installer from GitHub and its release-asset CDN. It verifies its
+SHA-256 digest and pinned FuzzyDoodle Software signature, closes the app,
+installs silently for your user account, and starts the installed app again.
+Downloaded installers and diagnostic logs are retained under CnbcTv\Updates
+in local app data; they can be deleted when no update is running.
+Store-packaged copies do not perform GitHub update checks.
+
+GitHub privacy statement:
+https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement
+
+## Your controls
+
+Use the site's sign-out and Google account controls to manage account activity.
+To reset the local browser profile and app preferences, close the app and
+remove its local app data (including CnbcTv\WebView2Probe), or use Windows'
+installed-app reset/uninstall controls where available. This signs you out and
+discards local preferences; it does not delete data held by Google or Microsoft.
+Uninstalling an unpackaged ZIP build does not automatically remove its data.
+
+For app support and privacy inquiries, use the repository issue tracker:
+https://github.com/jeffstrasser/youtube-CNBC-desktop/issues
+Issues are public; do not include passwords, cookies, sign-in data, meeting
+details or other personal information.

@@ -125,7 +125,8 @@
   </Window.Resources>
   <DockPanel>
     <Border x:Name="Controls" DockPanel.Dock="Top" Background="#1B1F25" Padding="8,3"
-            BorderBrush="#303640" BorderThickness="0,0,0,1">
+            BorderBrush="#303640" BorderThickness="0,0,0,1"
+            MouseLeftButtonDown="OnDragStrip">
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="MuteButton" Content="Mute" Style="{StaticResource ToolbarButton}"
@@ -159,7 +160,16 @@
                 <MenuItem Header="Open YouTube TV home" Click="OnHome" />
                 <MenuItem Header="Save current page for CNBC" Click="OnSaveChannel" />
                 <Separator />
+                <MenuItem Header="Check for updates" Click="OnCheckForUpdates" />
                 <MenuItem Header="About call protection" Click="OnAbout" />
+                <MenuItem Header="Privacy information" Click="OnPrivacy" />
+                <MenuItem Header="Install WebView2 runtime..." Click="OnInstallWebView2" />
+                <Separator />
+                <MenuItem Header="About CNBC TV">
+                  <MenuItem x:Name="BuildNumberMenuItem" IsEnabled="False" />
+                  <MenuItem Header="GitHub project" Click="OnOpenProject"
+                            ToolTip="https://github.com/jeffstrasser/youtube-CNBC-desktop" />
+                </MenuItem>
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
@@ -175,7 +185,7 @@
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="CNBC TV" Foreground="#D8DEE9" FontFamily="Segoe UI"
                        FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                       MouseLeftButtonDown="OnDragStrip" Margin="6,0" />
+                       Margin="6,0" />
           </StackPanel>
         </Border>
       </DockPanel>
