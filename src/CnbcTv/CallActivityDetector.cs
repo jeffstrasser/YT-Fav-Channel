@@ -11,8 +11,12 @@ public static class CallClassification
         leave ? callControl ? ActivityState.Active : ActivityState.Unknown : ActivityState.Inactive;
 }
 
-internal static class CallActivityDetector
+internal sealed class CallActivityDetector
 {
+    private readonly MeetingCallTracker tracker = new("Zoom");
+
+    public ActivitySnapshot Unavailable(string detail) => tracker.Unavailable(detail, MeetingWindow.IsAlive);
+
     private static readonly Condition LeaveZoom = Buttons("Leave", "Leave meeting", "Leave Meeting", "End", "End meeting", "End Meeting");
     private static readonly Condition CallControls = Buttons("Mute", "Unmute", "Mute microphone", "Unmute microphone",
         "Turn microphone off", "Turn microphone on", "Turn off microphone", "Turn on microphone",
@@ -26,35 +30,41 @@ internal static class CallActivityDetector
         return CallClassification.Classify(hasLeave, hasControl);
     }
 
-    public static ActivitySnapshot InspectZoomDesktop()
+    public ActivitySnapshot InspectZoomDesktop()
     {
         Process[] processes = [];
         try
         {
             processes = Process.GetProcessesByName("Zoom");
-            if (processes.Length == 0) return new(ActivityState.Inactive, "Zoom desktop: no process is running.");
+            if (processes.Length == 0)
+                return tracker.Evaluate(new(false, false, false, false, false, []), MeetingWindow.IsAlive);
             var conditions = processes.Select(process =>
                 (Condition)new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)).ToArray();
             var windows = AutomationElement.RootElement.FindAll(TreeScope.Children,
                 conditions.Length == 1 ? conditions[0] : new OrCondition(conditions));
             if (windows.Count == 0)
-                return new(ActivityState.Unknown, "Zoom is running but has no accessible desktop window.");
+                return Unavailable("Zoom is running but has no accessible desktop window.");
 
             var unknown = false;
+            var untrackedCall = false;
+            var callWindows = new List<MeetingWindow>();
             foreach (AutomationElement window in windows)
             {
                 var state = ClassifyWindow(window);
-                if (state == ActivityState.Active) return new(state, "Zoom desktop: recognized English call controls.");
+                if (state == ActivityState.Active)
+                {
+                    var handle = window.Current.NativeWindowHandle;
+                    if (handle == 0) untrackedCall = true;
+                    else callWindows.Add(new(window.Current.ProcessId, new IntPtr(handle)));
+                }
                 unknown |= state == ActivityState.Unknown;
             }
-            return unknown
-                ? new(ActivityState.Unknown, "Zoom desktop: call controls are incomplete.")
-                : new(ActivityState.Inactive, "Zoom desktop: no recognized call controls (best-effort).");
+            return tracker.Evaluate(new(true, true, false, unknown, untrackedCall, callWindows), MeetingWindow.IsAlive);
         }
         catch (Exception exception) when (exception is ElementNotAvailableException or COMException
             or InvalidOperationException or Win32Exception or UnauthorizedAccessException)
         {
-            return new(ActivityState.Unknown, $"Zoom desktop accessibility lookup failed: {exception.GetType().Name}.");
+            return Unavailable($"Zoom desktop accessibility lookup failed: {exception.GetType().Name}.");
         }
         finally
         {

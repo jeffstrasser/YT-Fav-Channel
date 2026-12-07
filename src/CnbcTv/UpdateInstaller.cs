@@ -15,42 +15,81 @@ internal static class UpdateInstaller
 
         var directory = Path.GetDirectoryName(installer)
             ?? throw new InvalidDataException("The update directory is missing.");
-        foreach (var name in new[] { "Install-Update.ps1", "InstallerSignature.cs" })
+        var source = Path.Combine(AppContext.BaseDirectory, "UpdateHelper");
+        var destination = Path.Combine(directory, "UpdateHelper");
+        await Task.Run(() =>
         {
-            using var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("CnbcTv." + name)
-                ?? throw new InvalidDataException("An update helper is missing.");
-            using var destination = new FileStream(Path.Combine(directory, name), FileMode.CreateNew);
-            await source.CopyToAsync(destination, cancellationToken);
-        }
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, false);
+            }
+        }, cancellationToken);
+        using var executable = LockHelper(Path.Combine(destination, "CnbcTv.Updater.exe"));
+        using var assembly = LockHelper(Path.Combine(destination, "CnbcTv.Updater.dll"));
         var readyName = @"Local\CnbcTv.Update." + Guid.NewGuid().ToString("N");
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, readyName);
         var start = CreateStartInfo(installer, update, readyName);
         using var worker = Process.Start(start) ?? throw new InvalidOperationException("The update helper could not be started.");
-        var signaled = await Task.Run(() => WaitHandle.WaitAny([ready, cancellationToken.WaitHandle], TimeSpan.FromSeconds(60)), cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (signaled != 0)
+        await Task.Run(() =>
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (elapsed.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ready.WaitOne(200)) return;
+                if (worker.HasExited)
+                    throw new InvalidOperationException($"The update helper exited before it was ready (exit code {worker.ExitCode}). " +
+                        $"The app has not been closed. See {Path.Combine(directory, "update.log")}.");
+            }
             throw new InvalidOperationException("The update helper was not ready within one minute. The app has not been closed; see the update logs.");
+        }, cancellationToken);
+    }
+
+    private static FileStream LockHelper(string path)
+    {
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            InstallerSignature.Verify(path);
+            if (!Version.TryParse(FileVersionInfo.GetVersionInfo(path).FileVersion?.Trim(), out var version)
+                || version != Assembly.GetExecutingAssembly().GetName().Version)
+                throw new InvalidDataException("The signed update helper version does not match this app.");
+            return file;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
     }
 
     internal static ProcessStartInfo CreateStartInfo(string installer, AppUpdate update, string readyName)
     {
         var start = new ProcessStartInfo
         {
-            FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-                @"WindowsPowerShell\v1.0\powershell.exe"),
+            FileName = Path.Combine(Path.GetDirectoryName(installer)!, "UpdateHelper", "CnbcTv.Updater.exe"),
             WorkingDirectory = Path.GetDirectoryName(installer)!,
             UseShellExecute = false,
             CreateNoWindow = true
         };
         foreach (var argument in new[]
         {
-            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", Path.Combine(Path.GetDirectoryName(installer)!, "Install-Update.ps1"),
             "-ParentId", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "-ParentStartTicks", GetParentStartTicks(),
             "-InstallerPath", installer, "-ExpectedHash", update.Sha256,
             "-ExpectedVersion", update.Version.ToString(4), "-ReadyEvent", readyName
         })
             start.ArgumentList.Add(argument);
         return start;
+    }
+
+    private static string GetParentStartTicks()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 }

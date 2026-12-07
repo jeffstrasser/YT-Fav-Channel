@@ -7,7 +7,8 @@ param(
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'packaging\Signing.ps1')
 $directory = (Resolve-Path $SignedOutputDirectory).Path
 foreach ($architecture in @('x64', 'arm64', 'x86')) {
-    foreach ($name in @('CnbcTv.exe', 'CnbcTv.dll')) {
+    foreach ($name in @('CnbcTv.exe', 'CnbcTv.dll',
+        'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
         Assert-FileSignature (Join-Path $directory "payload\$architecture\$name") $CertificateThumbprint
     }
 }

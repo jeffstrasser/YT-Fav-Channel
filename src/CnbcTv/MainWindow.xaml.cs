@@ -48,10 +48,12 @@ public partial class MainWindow : Window
         }
 
         mute = new(settings.UserMuted);
+        var teams = new TeamsActivityDetector();
+        var zoom = new CallActivityDetector();
         detectors =
         [
-            new("Teams", new TeamsActivityDetector().Inspect, mute.UpdateTeams),
-            new("Zoom", CallActivityDetector.InspectZoomDesktop, mute.UpdateZoomDesktop)
+            new("Teams", teams.Inspect, mute.UpdateTeams, teams.Unavailable),
+            new("Zoom", zoom.InspectZoomDesktop, mute.UpdateZoomDesktop, zoom.Unavailable)
         ];
         Topmost = settings.AlwaysOnTop;
         PinButton.IsChecked = Topmost;
@@ -277,20 +279,21 @@ public partial class MainWindow : Window
                 if (!scan.IsCompleted)
                 {
                     if (DateTime.UtcNow - detector.Started > TimeSpan.FromSeconds(10))
-                        detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan timed out; waiting for it to finish."));
+                        detector.SetUnavailable($"{detector.Name} scan timed out; waiting for it to finish.");
                     continue;
                 }
 
                 try
                 {
                     var snapshot = scan.GetAwaiter().GetResult();
-                    detector.Set(DateTime.UtcNow - detector.Started <= TimeSpan.FromSeconds(10)
-                        ? snapshot
-                        : new(ActivityState.Unknown, $"{detector.Name} scan completed too late; waiting for a fresh scan."));
+                    if (DateTime.UtcNow - detector.Started <= TimeSpan.FromSeconds(10))
+                        detector.Set(snapshot);
+                    else
+                        detector.SetUnavailable($"{detector.Name} scan completed too late; waiting for a fresh scan.");
                 }
                 catch (Exception exception)
                 {
-                    detector.Set(new(ActivityState.Unknown, $"{detector.Name} scan failed: {exception.GetType().Name}."));
+                    detector.SetUnavailable($"{detector.Name} scan failed: {exception.GetType().Name}.");
                 }
                 detector.Scan = null;
             }
@@ -300,7 +303,8 @@ public partial class MainWindow : Window
         ApplyMute();
     }
 
-    private sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Action<ActivityState> update)
+    internal sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Action<ActivityState> update,
+        Func<string, ActivitySnapshot> unavailable)
     {
         public string Name { get; } = name;
         public Func<ActivitySnapshot> Inspect { get; } = inspect;
@@ -308,6 +312,7 @@ public partial class MainWindow : Window
         public DateTime Started { get; set; }
         public ActivitySnapshot Snapshot { get; private set; } = new(ActivityState.Unknown, $"{name} detector is initializing.");
         public void Set(ActivitySnapshot snapshot) { Snapshot = snapshot; update(snapshot.State); }
+        public void SetUnavailable(string detail) => Set(unavailable(detail));
     }
 
     private void ApplyMute()

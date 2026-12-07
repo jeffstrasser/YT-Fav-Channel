@@ -82,7 +82,8 @@ foreach ($architecture in $architectures) {
     $stage = Join-Path $OutputDirectory "payload\$architecture"
     [IO.Compression.ZipFile]::ExtractToDirectory(
         (Join-Path $ArchiveDirectory "cnbc-tv-$ReleaseNumber-win-$architecture.zip"), $stage)
-    foreach ($file in @('CnbcTv.exe', 'coreclr.dll', 'WebView2Loader.dll')) {
+    foreach ($file in @('CnbcTv.exe', 'coreclr.dll', 'WebView2Loader.dll',
+        'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\coreclr.dll')) {
         Assert-NativeArchitecture (Join-Path $stage $file) $machines[$architecture]
     }
     $version = (Get-Item (Join-Path $stage 'CnbcTv.exe')).VersionInfo
@@ -93,8 +94,19 @@ foreach ($architecture in $architectures) {
     if (-not $runtime.runtimeOptions.includedFrameworks -or (Test-Path (Join-Path $stage 'AppxManifest.xml'))) {
         throw 'Installers require self-contained portable release payloads.'
     }
+    $helperRuntime = Get-Content (Join-Path $stage 'UpdateHelper\CnbcTv.Updater.runtimeconfig.json') -Raw | ConvertFrom-Json
+    if (-not $helperRuntime.runtimeOptions.includedFrameworks) {
+        throw 'The update helper must include its own runtime.'
+    }
+    foreach ($file in @('UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
+        $helperVersion = (Get-Item (Join-Path $stage $file)).VersionInfo
+        if ($helperVersion.FileVersion -ne "$ReleaseNumber.0.0.0" -or $helperVersion.ProductVersion -ne "$ReleaseNumber") {
+            throw "Update helper version does not match release $ReleaseNumber."
+        }
+    }
     if ($CertificateThumbprint) {
-        foreach ($file in @('CnbcTv.exe', 'CnbcTv.dll')) {
+        foreach ($file in @('CnbcTv.exe', 'CnbcTv.dll',
+            'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
             Invoke-FileSigning (Join-Path $stage $file) $CertificateThumbprint $SignToolPath
         }
     }
