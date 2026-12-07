@@ -24,6 +24,35 @@ public class StatusBarTests
     });
 
     [Fact]
+    public Task MuteButtonWorksBeforePlaybackAndAllowsOverridesDuringCalls() => OnSta(() =>
+    {
+        var window = new MainWindow();
+        var mute = Field<MutePolicy>(window, "mute");
+        var button = Assert.IsType<Button>(window.FindName("MuteButton"));
+        if (mute.UserMuted) mute.ToggleManual();
+        Render(window);
+        Assert.Equal("Mute", button.Content);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("Unmute", button.Content);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(mute.EffectiveMuted);
+
+        mute.UpdateTeams(ActivityState.Active);
+        Render(window);
+        Assert.True(button.IsEnabled);
+        Assert.Equal("Unmute", button.Content);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(mute.EffectiveMuted);
+        Assert.Equal("Mute", button.Content);
+        mute.UpdateTeams(ActivityState.Active);
+        mute.UpdateZoomDesktop(ActivityState.Active);
+        Render(window);
+        Assert.False(mute.EffectiveMuted);
+        Assert.Equal("Mute", button.Content);
+        Assert.DoesNotContain("locked", Assert.IsType<TextBlock>(window.FindName("Status")).Text);
+    });
+
+    [Fact]
     public Task StatusStaysOneLineAndScrollsOnlyWhenItOverflows() => OnSta(() =>
     {
         var window = new MainWindow();
@@ -140,7 +169,7 @@ public class StatusBarTests
         mute.UpdateZoomDesktop(ActivityState.Inactive);
         Render(window);
         Assert.Equal(Visibility.Collapsed, bar.Visibility);
-        Assert.False(mute.PlaybackReady);
+        Assert.False(mute.HasActiveCall);
         mute.UpdateTeams(ActivityState.Unknown);
         mute.UpdateZoomDesktop(ActivityState.Unknown);
         Render(window);

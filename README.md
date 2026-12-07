@@ -73,16 +73,21 @@ menu item again replaces the favorite. Merely browsing another channel does not
 change it. Until you choose a favorite, the existing saved startup page (CNBC by
 default) is preserved.
 
-Channel detection uses the current channel page or its visible channel link on a
-live watch page, including open shadow DOM. If the site exposes no unique channel
+Channel naming uses explicitly identified channel logos, including open shadow
+DOM, or the known default CNBC channel ID. Program headings, document titles and
+ordinary link text are never used as channel names. Saved names from older
+versions are corrected to CNBC for that known channel; other old names are hidden
+until you select the favorite again, with a status message explaining why.
+Your saved startup channel is preserved.
+If the site exposes no unique channel
 identity, open that channel's page before choosing the menu item; the app reports
 the problem instead of guessing an ID or saving an unrelated channel. It does
 not substitute a stream.
 
 Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.
-Automatic mute stays focusable but locked; it cannot be overridden by the
-mute button or shortcut.
+Manual mute/unmute always remains available through the mute button or shortcut,
+including during calls, detector failures and browser loading.
 
 The black bottom status bar appears on mouse activity and hides after three
 seconds of idle, including when maximized. Hovering over the bar keeps it visible.
@@ -175,13 +180,14 @@ or chat contents. The local probe reported Active during a joined call with
 microphone muted and camera off, and Inactive after leaving.
 
 After recognizing a Teams or Zoom meeting, the app remembers its native window
-and process identity. It retains enforced mute while that meeting window remains
+and process identity. It retains meeting detection while that meeting window remains
 open, even when any submenu, device picker, camera effects or hidden toolbar
 obscures the controls. Scan failures and timeouts use the same window-liveness
-check rather than releasing mute. No individual menu labels are required.
+check rather than forgetting the meeting. No individual menu labels are required.
 Closing the last tracked meeting window or exiting the client releases this
 retention; the previous manual mute preference then applies. If a client keeps
-the meeting window open after leaving, mute can remain enforced until it closes.
+the meeting window open after leaving, detection can remain active until it closes;
+you can still manually unmute at any time.
 These window-lifecycle assumptions still need live Teams/Zoom validation.
 
 The full Zoom desktop client is checked using English accessibility controls.
@@ -196,15 +202,19 @@ or Zoom desktop running without a previously recognized live meeting window,
 scan failures and timeouts are **Unknown**, not Inactive. There is no guarantee of instant or
 universal detection.
 
-TV starts muted until playback is ready. A detected call or unavailable
-playback enforces mute. Unknown, initializing or failed detectors show warnings
-but do not force mute or prevent manual toggling once playback is ready.
+TV starts with the saved manual mute preference. When a meeting is first detected,
+mute turns on once, but you can always manually unmute or mute again. Repeated
+scans and overlapping Teams/Zoom calls do not cancel that override.
+When neither call remains detected, the pre-call mute preference returns:
+previously unmuted TV becomes unmuted; previously muted TV stays muted.
+In-call changes are temporary and do not replace the saved preference.
+Unknown, initializing or failed detectors show warnings but never force or lock
+mute. Loading, failed or unavailable playback does not lock the control either.
 The status bar uses short call/detection labels; hover over it for detector details.
 When neither detector finds an active call, it says "No Teams or Zoom calls
 detected." Unavailable detection is still reported separately, so this is not
 a guarantee that no call is in progress.
-When no call is detected, the previous manual mute preference applies; ending
-a call or losing detection does not override manual mute. A mute-application failure is shown
+When no call is detected, the saved manual mute preference applies. A mute-application failure is shown
 separately rather than falsely claiming successful protection. Only the
 WebView2 TV host is muted, not system volume or other applications.
 

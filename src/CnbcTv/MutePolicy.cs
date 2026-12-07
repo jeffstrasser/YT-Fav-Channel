@@ -2,36 +2,35 @@ namespace CnbcTv;
 
 public sealed class MutePolicy(bool userMuted)
 {
+    private bool callMuted = true;
     public bool UserMuted { get; private set; } = userMuted;
     public ActivityState Teams { get; private set; } = ActivityState.Unknown;
     public ActivityState ZoomDesktop { get; private set; } = ActivityState.Unknown;
-    public bool PlaybackReady { get; private set; }
-    public bool Enforced => Teams == ActivityState.Active || ZoomDesktop == ActivityState.Active || !PlaybackReady;
-    public bool EffectiveMuted => UserMuted || Enforced;
+    public bool HasActiveCall => Teams == ActivityState.Active || ZoomDesktop == ActivityState.Active;
+    public bool EffectiveMuted => HasActiveCall ? callMuted : UserMuted;
 
-    public void UpdateTeams(ActivityState state)
+    public void UpdateTeams(ActivityState state) => UpdateCalls(state, ZoomDesktop);
+
+    public void UpdateZoomDesktop(ActivityState state) => UpdateCalls(Teams, state);
+
+    public void UpdateCalls(ActivityState teams, ActivityState zoomDesktop)
     {
-        Validate(state);
-        Teams = state;
+        Validate(teams);
+        Validate(zoomDesktop);
+        var wasActive = HasActiveCall;
+        Teams = teams;
+        ZoomDesktop = zoomDesktop;
+        if (!wasActive && HasActiveCall) callMuted = true;
     }
-
-    public void UpdateZoomDesktop(ActivityState state) { Validate(state); ZoomDesktop = state; }
 
     private static void Validate(ActivityState state)
     {
         if (!Enum.IsDefined(state)) throw new ArgumentOutOfRangeException(nameof(state));
     }
 
-    public void SetPlaybackReady(bool ready) => PlaybackReady = ready;
-
-    public bool TryToggleManual()
+    public void ToggleManual()
     {
-        if (Enforced)
-        {
-            return false;
-        }
-
-        UserMuted = !UserMuted;
-        return true;
+        if (HasActiveCall) callMuted = !callMuted;
+        else UserMuted = !UserMuted;
     }
 }

@@ -195,7 +195,7 @@
         <TextBlock x:Name="Status" Foreground="White" TextWrapping="NoWrap" FontSize="12"
                    LineHeight="18" LineStackingStrategy="BlockLineHeight"
                    SizeChanged="OnStatusSizeChanged"
-                   AutomationProperties.LiveSetting="Polite" Text="Starting muted; checking call detectors...">
+                   AutomationProperties.LiveSetting="Polite" Text="Checking call detectors; manual mute is available...">
           <TextBlock.RenderTransform>
             <TranslateTransform x:Name="StatusOffset" />
           </TextBlock.RenderTransform>

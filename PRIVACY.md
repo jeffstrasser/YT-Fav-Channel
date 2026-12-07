@@ -30,7 +30,10 @@ does not capture screen, microphone or camera media. WebView2 camera and
 microphone permission requests are denied.
 
 Detection is best-effort, not a privacy or audio-safety guarantee. Browser calls
-are not detected. Close the app to stop its call-activity checks.
+are not detected. A detected meeting turns mute on once; you can manually
+override it. In-call overrides stay in memory, and the saved pre-call mute
+preference applies again after neither desktop call is detected. Unknown or
+failed detection does not force mute. Close the app to stop its call-activity checks.
 
 ## Third-party services
 

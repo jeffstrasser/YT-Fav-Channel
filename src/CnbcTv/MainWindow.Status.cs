@@ -42,7 +42,7 @@ public partial class MainWindow
 
     private void RefreshStatusBarVisibility()
     {
-        var activeCall = mute.Teams == ActivityState.Active || mute.ZoomDesktop == ActivityState.Active;
+        var activeCall = mute.HasActiveCall;
         var visibility = (statusRevealed || activeCall) && Status.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
         if (StatusBar.Visibility == visibility) return;

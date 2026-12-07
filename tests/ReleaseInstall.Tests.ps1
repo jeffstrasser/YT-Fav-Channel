@@ -197,6 +197,7 @@ try {
     $expectedFavoriteName = 'CNBC'
     $savedSettings = Get-Content (Join-Path $settingsDirectory 'settings.json') -Raw | ConvertFrom-Json
     $savedSettings | Add-Member -NotePropertyName FavoriteChannelName -NotePropertyValue $expectedFavoriteName -Force
+    $savedSettings | Add-Member -NotePropertyName FavoriteChannelNameVersion -NotePropertyValue 1 -Force
     $savedSettings | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $settingsDirectory 'settings.json') -Encoding UTF8
     Test-App $app 'Favorite TV - CNBC'
     Assert-Settings

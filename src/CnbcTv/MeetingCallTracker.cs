@@ -55,7 +55,7 @@ internal sealed class MeetingCallTracker(string application)
             if (meetingWindows.Count > 0)
                 return new(ActivityState.Active, observation.CallWindows.Count > 0
                     ? $"English {application} call controls are present, independent of mic/camera state (best-effort)."
-                    : $"Retaining mute for the previously detected {application} meeting window; call controls are hidden or unavailable.");
+                    : $"Retaining meeting detection for the previously detected {application} window; call controls are hidden or unavailable. Manual mute/unmute remains available.");
             if (!observation.Accessible)
                 return new(ActivityState.Unknown, $"{application} is running but no accessible meeting controls are available.");
             if (observation.Partial)
