@@ -33,6 +33,8 @@ $setup = $setup[0].FullName
 $machine = @{ x64 = 0x8664; arm64 = 0xAA64 }[$Architecture]
 $checks = [Collections.Generic.List[string]]::new()
 $startedApp = $null
+$expectedChannelPage = 'https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg'
+$expectedFavoriteName = $null
 
 function Assert-Pe([string]$Path, [int]$Machine) {
     $stream = [IO.File]::OpenRead($Path)
@@ -72,7 +74,11 @@ function Invoke-Setup([string]$Path, [string]$Name, [switch]$Uninstall) {
 
 function Assert-Settings {
     $settings = Get-Content (Join-Path $settingsDirectory 'settings.json') -Raw | ConvertFrom-Json
-    if (-not $settings.UserMuted -or $settings.AlwaysOnTop -or $settings.Version -ne 1) {
+    $favorite = $settings.PSObject.Properties['FavoriteChannelName']
+    $actualFavoriteName = $null
+    if ($null -ne $favorite) { $actualFavoriteName = $favorite.Value }
+    if (-not $settings.UserMuted -or $settings.AlwaysOnTop -or $settings.Version -ne 1 -or
+        $settings.ChannelPage -ne $expectedChannelPage -or $actualFavoriteName -cne $expectedFavoriteName) {
         throw 'User preferences were not preserved.'
     }
     if ((Get-Content $sentinel -Raw) -ne 'preserve-this-profile') {
@@ -89,7 +95,7 @@ function Get-Uninstaller {
     return $path
 }
 
-function Test-App([string]$Path) {
+function Test-App([string]$Path, [string]$ExpectedTitle = '') {
     $start = [Diagnostics.ProcessStartInfo]::new($Path)
     $start.WorkingDirectory = Split-Path $Path -Parent
     $start.UseShellExecute = $false
@@ -110,6 +116,9 @@ function Test-App([string]$Path) {
     Start-Sleep -Seconds 8
     $script:startedApp.Refresh()
     if ($script:startedApp.HasExited -or -not $script:startedApp.Responding) { throw 'The app failed its startup smoke check.' }
+    if ($ExpectedTitle -and $script:startedApp.MainWindowTitle -cne $ExpectedTitle) {
+        throw "Unexpected startup title: $($script:startedApp.MainWindowTitle)"
+    }
     if (-not $script:startedApp.CloseMainWindow() -or -not $script:startedApp.WaitForExit(30000)) {
         throw 'The application did not close normally.'
     }
@@ -155,11 +164,12 @@ try {
     [void](New-Item (Join-Path $settingsDirectory 'WebView2Probe') -ItemType Directory -Force)
     $sentinel = Join-Path $settingsDirectory 'WebView2Probe\release-validation-sentinel.txt'
     [IO.File]::WriteAllText($sentinel, 'preserve-this-profile')
-    @{ Version = 1; UserMuted = $true; AlwaysOnTop = $false; ChannelPage = 'https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg'; Bounds = $null } |
+    @{ Version = 1; UserMuted = $true; AlwaysOnTop = $false; ChannelPage = $expectedChannelPage; Bounds = $null } |
         ConvertTo-Json | Set-Content (Join-Path $settingsDirectory 'settings.json') -Encoding UTF8
 
     Invoke-Setup $previous[0].FullName 'install-previous'
-    $oldApp = Join-Path $installation 'CnbcTv.exe'
+    $oldName = if ($PreviousVersion -ge [version]'11.0.0.0') { 'FavoriteChannelTV.exe' } else { 'CnbcTv.exe' }
+    $oldApp = Join-Path $installation $oldName
     Assert-Pe $oldApp $machine
     Assert-SignedVersion $oldApp $PreviousVersion
     Test-App $oldApp
@@ -180,9 +190,17 @@ try {
     }
     if ((Get-ChildItem $installation -Recurse -File | Where-Object { $_.Name -match 'cnbc|updater|\.ps1$' }) -or
         (Test-Path (Join-Path $installation 'UpdateHelper'))) { throw 'Legacy binaries or an update helper remain installed.' }
-    Test-App $app
+    Test-App $app 'Favorite TV'
     Assert-Settings
     $checks.Add('Upgrade preserves settings/profile, installs the exact signed native payload and launches with WebView2.')
+
+    $expectedFavoriteName = 'CNBC'
+    $savedSettings = Get-Content (Join-Path $settingsDirectory 'settings.json') -Raw | ConvertFrom-Json
+    $savedSettings | Add-Member -NotePropertyName FavoriteChannelName -NotePropertyValue $expectedFavoriteName -Force
+    $savedSettings | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $settingsDirectory 'settings.json') -Encoding UTF8
+    Test-App $app 'Favorite TV - CNBC'
+    Assert-Settings
+    $checks.Add('A persisted favorite restores its channel title at startup and survives a normal application close.')
 
     Invoke-Setup (Get-Uninstaller) 'uninstall-candidate' -Uninstall
     if ((Test-Path $app) -or (Test-Path $registration)) { throw 'Uninstall left the app executable or registration behind.' }
@@ -195,7 +213,7 @@ try {
     Invoke-Setup $setup 'install-candidate'
     Assert-Pe $app $machine
     Assert-SignedVersion $app $Version
-    Test-App $app
+    Test-App $app 'Favorite TV - CNBC'
     $checks.Add('A standalone candidate installation and native launch succeed.')
     Invoke-Setup (Get-Uninstaller) 'uninstall-standalone' -Uninstall
     if ((Test-Path $app) -or (Test-Path $registration)) { throw 'Standalone uninstall was incomplete.' }

@@ -22,8 +22,8 @@ and run `FavoriteChannelTV.exe`. Keep its supporting DLLs and runtime files besi
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
-Release 11 includes **one architecture-selecting per-user installer** named
-`favorite-channel-tv-11-setup.exe`. It contains both builds and automatically installs
+Release 12 includes **one architecture-selecting per-user installer** named
+`favorite-channel-tv-12-setup.exe`. It contains both builds and automatically installs
 the native **x64 or ARM64** build for your Windows installation, including
 ARM64 on ARM-based PCs rather than an emulated build. Starting with release 11,
 32-bit Windows/x86 is no longer a release target, at the user's request.
@@ -272,7 +272,8 @@ runs on disposable native x64 and ARM64 hosted runners. It checks out the
 candidate's exact revision, runs the application tests, downloads the signed
 candidate from a draft, and verifies native installation, launch with WebView2,
 upgrade from the previous release, settings/profile preservation and uninstall.
-It also tests a standalone candidate install/uninstall. Evidence is uploaded
+It also verifies the default and persisted-favorite startup titles and tests a
+standalone candidate install/uninstall. Evidence is uploaded
 as workflow artifacts. The destructive installation script refuses to run
 outside the disposable-workflow context. It does not import signing certificates,
 change Defender policy or publish releases; local signing keys stay local.
