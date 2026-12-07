@@ -14,9 +14,9 @@
 
 [Setup]
 AppId=CnbcTv.Desktop
-AppName=CNBC TV
+AppName=Favorite TV
 AppVersion={#ReleaseNumber}
-AppVerName=CNBC TV {#ReleaseNumber}
+AppVerName=Favorite TV {#ReleaseNumber}
 AppPublisher=FuzzyDoodle Software
 AppSupportURL=https://github.com/jeffstrasser/youtube-CNBC-desktop/issues
 VersionInfoVersion={#ReleaseNumber}.0.0.0
@@ -44,18 +44,18 @@ SignedUninstaller=yes
 #endif
 
 [Messages]
-WelcomeLabel2=This will install CNBC TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64 or ARM64 build for your PC. 32-bit Windows is not supported.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying CNBC are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, the app provides Microsoft's runtime download link when browser initialization fails.
+WelcomeLabel2=This will install Favorite TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64 or ARM64 build for your PC. 32-bit Windows is not supported.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying your favorite channel are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, the app provides Microsoft's runtime download link when browser initialization fails.
 
 [Files]
 Source: "{#PayloadDir}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeX64
 Source: "{#PayloadDir}\arm64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeArm64
 
 [Icons]
-Name: "{group}\Favorite Channel TV"; Filename: "{app}\FavoriteChannelTV.exe"; WorkingDir: "{app}"
-Name: "{group}\Uninstall Favorite Channel TV"; Filename: "{uninstallexe}"
+Name: "{group}\Favorite TV"; Filename: "{app}\FavoriteChannelTV.exe"; WorkingDir: "{app}"
+Name: "{group}\Uninstall Favorite TV"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\FavoriteChannelTV.exe"; Description: "Launch Favorite Channel TV"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\FavoriteChannelTV.exe"; Description: "Launch Favorite TV"; Flags: nowait postinstall skipifsilent unchecked
 
 [InstallDelete]
 Type: files; Name: "{app}\CnbcTv.exe"
@@ -66,6 +66,8 @@ Type: files; Name: "{app}\CnbcTv.pdb"
 Type: filesandordirs; Name: "{app}\UpdateHelper"
 Type: files; Name: "{group}\CNBC TV.lnk"
 Type: files; Name: "{group}\Uninstall CNBC TV.lnk"
+Type: files; Name: "{group}\Favorite Channel TV.lnk"
+Type: files; Name: "{group}\Uninstall Favorite Channel TV.lnk"
 
 [Code]
 function IsNativeX64: Boolean;

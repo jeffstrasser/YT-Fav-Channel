@@ -55,13 +55,27 @@ public class FavoriteChannelBrowserTests
                     }
 
                     Assert.Equal(new("https://tv.youtube.com/browse/UC123", "ESPN"),
-                        await Read("<title>ESPN - YouTube TV</title><h1>ESPN</h1><a href='/browse/UC456'>Other channel</a>", "/browse/UC123"));
+                        await Read("<title>SportsCenter - YouTube TV</title><h1>SportsCenter</h1><div class='channel-logo'><img alt='ESPN'></div><a href='/browse/UC456'>Other channel</a>", "/browse/UC123"));
                     Assert.Equal(new("https://tv.youtube.com/browse/UC123", "ESPN"),
-                        await Read("<title>Current show - YouTube TV</title><a href='/browse/UC123?from=player'><img alt='ESPN'></a>", "/watch/current-program"));
+                        await Read("<title>SportsCenter - YouTube TV</title><h1>SportsCenter</h1><a class='channel-logo' href='/browse/UC123?from=player'><img alt='ESPN'>SportsCenter</a>", "/watch/current-program"));
                     Assert.Equal(new("https://tv.youtube.com/browse/UC456", "Bloomberg"),
-                        await Read("<div id='host'></div><script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML = \"<a href='/browse/UC456'>Bloomberg</a>\";</script>", "/watch/other-program"));
+                        await Read("<a class='channel-logo' href='/browse/UC456'><div id='host'></div></a><script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML = \"<img alt='Bloomberg'>\";</script>", "/watch/other-program"));
+                    Assert.Equal(new(AppSettings.DefaultChannelPage, "CNBC"),
+                        await Read("<title>Mad Money - YouTube TV</title><h1>Mad Money</h1><div class='channel-logo'><img alt='CNBC'></div>",
+                            new Uri(AppSettings.DefaultChannelPage).AbsolutePath));
+                    Assert.Equal(new(AppSettings.DefaultChannelPage, "CNBC"),
+                        await Read("<title>Mad Money - YouTube TV</title><h1>Mad Money</h1>",
+                            new Uri(AppSettings.DefaultChannelPage).AbsolutePath));
                     await Assert.ThrowsAsync<InvalidDataException>(() =>
-                        Read("<a href='/browse/UC123'>ESPN</a><a href='/browse/UC456'>Bloomberg</a>", "/watch/ambiguous"));
+                        Read("<title>SportsCenter - YouTube TV</title><h1>SportsCenter</h1><a href='/browse/UC123'><img alt='SportsCenter'>SportsCenter</a>", "/browse/UC123"));
+                    await Assert.ThrowsAsync<InvalidDataException>(() =>
+                        Read("<a class='channel-logo' href='https://example.com/browse/UC123'><img alt='Other'></a>", "/browse/UC123"));
+                    await Assert.ThrowsAsync<InvalidDataException>(() =>
+                        Read("<title>Mad Money - YouTube TV</title><h1>Mad Money</h1><a href='/browse/UC123' aria-label='Mad Money'><img class='show-logo' alt='Mad Money'>Mad Money</a>", "/watch/program-title-only"));
+                    await Assert.ThrowsAsync<InvalidDataException>(() =>
+                        Read("<a class='channel-logo' href='/browse/UC123'><img alt='ESPN'></a><a class='channel-logo' href='/browse/UC456'><img alt='Bloomberg'></a>", "/watch/ambiguous"));
+                    await Assert.ThrowsAsync<InvalidDataException>(() =>
+                        Read("<a class='channel-logo' href='/browse/UC123'><img alt='ESPN'><img alt='Other'></a><a class='channel-logo' href='/browse/UC456'><img alt='Bloomberg'></a>", "/watch/conflicting-logos"));
                     await Assert.ThrowsAsync<InvalidDataException>(() =>
                         Read("<title>Some program - YouTube TV</title><a style='display:none' href='/browse/UC123'>ESPN</a><a href='https://example.com/browse/UC456'>Other</a>", "/watch/unknown"));
                 }

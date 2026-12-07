@@ -11,9 +11,12 @@ internal sealed class AppSettings
     public const string DefaultChannelPage = "https://tv.youtube.com/browse/UCt2MuFmGBgGOB3yPBRekSCg";
     public string ChannelPage { get; set; } = DefaultChannelPage;
     public string? FavoriteChannelName { get; set; }
+    public int FavoriteChannelNameVersion { get; set; }
     public PixelBounds? Bounds { get; set; }
 
-    internal string WindowTitle => FavoriteChannelName is null ? "Favorite TV" : $"Favorite TV - {FavoriteChannelName}";
+    internal string? ConfirmedChannelName => FavoriteChannelNameVersion == 1 ? FavoriteChannelName : null;
+    internal bool FavoriteChannelNameNeedsRefresh => FavoriteChannelName is not null && FavoriteChannelNameVersion == 0;
+    internal string WindowTitle => ConfirmedChannelName is { } name ? $"Favorite TV - {name}" : "Favorite TV";
 
     public void SetFavoriteChannel(string page, string name)
     {
@@ -23,6 +26,7 @@ internal sealed class AppSettings
             throw new ArgumentOutOfRangeException(nameof(name), "A channel name of at most 120 characters without control characters is required.");
         ChannelPage = page;
         FavoriteChannelName = name.Trim();
+        FavoriteChannelNameVersion = 1;
     }
 }
 
@@ -45,11 +49,14 @@ internal static class SettingsStore
             ?? throw new InvalidDataException("Settings contain no data.");
         if (settings.Version != 1 || !IsChannelPage(settings.ChannelPage)
             || settings.FavoriteChannelName is not null && !FavoriteChannel.IsValidName(settings.FavoriteChannelName)
+            || settings.FavoriteChannelNameVersion is < 0 or > 1
             || settings.Bounds is { } bounds && !bounds.IsValid)
         {
             throw new InvalidDataException("Saved settings have an unsupported version, channel page, favorite name or window bounds.");
         }
 
+        if (settings.FavoriteChannelNameNeedsRefresh && FavoriteChannel.KnownName(settings.ChannelPage) is { } knownName)
+            settings.SetFavoriteChannel(settings.ChannelPage, knownName);
         return settings;
     }
 

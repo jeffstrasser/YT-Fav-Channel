@@ -13,34 +13,37 @@ public class MeetingCallTrackerTests
     [InlineData("Teams", true)]
     [InlineData("Zoom", false)]
     [InlineData("Zoom", true)]
-    public void AnySubmenuKeepsKnownMeetingMutedUntilItsWindowCloses(string application, bool manuallyMuted)
+    public void SubmenusKeepTrackingTheMeetingWithoutOverridingManualUnmute(string application, bool manuallyMuted)
     {
         var tracker = new MeetingCallTracker(application);
         var policy = new MutePolicy(manuallyMuted);
-        policy.SetPlaybackReady(true);
         policy.UpdateTeams(ActivityState.Inactive);
         policy.UpdateZoomDesktop(ActivityState.Inactive);
         Action<ActivityState> update = application == "Teams" ? policy.UpdateTeams : policy.UpdateZoomDesktop;
         var open = new HashSet<MeetingWindow> { First };
 
         update(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains).State);
+        Assert.True(policy.EffectiveMuted);
+        policy.ToggleManual();
+        Assert.False(policy.EffectiveMuted);
         foreach (var observation in new[] { Idle, Idle with { Partial = true }, Idle with { Accessible = false }, Idle })
         {
             var snapshot = tracker.Evaluate(observation, open.Contains);
             Assert.Equal(ActivityState.Active, snapshot.State);
-            Assert.Contains("Retaining mute", snapshot.Detail);
+            Assert.Contains("Retaining meeting detection", snapshot.Detail);
             update(snapshot.State);
-            Assert.True(policy.EffectiveMuted);
-            Assert.False(policy.TryToggleManual());
+            Assert.True(policy.HasActiveCall);
+            Assert.False(policy.EffectiveMuted);
         }
 
         update(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains).State);
-        Assert.True(policy.EffectiveMuted);
+        Assert.False(policy.EffectiveMuted);
         open.Clear();
         update(tracker.Evaluate(Idle, open.Contains).State);
-        Assert.False(policy.Enforced);
+        Assert.False(policy.HasActiveCall);
         Assert.Equal(manuallyMuted, policy.EffectiveMuted);
-        Assert.True(policy.TryToggleManual());
+        policy.ToggleManual();
+        Assert.Equal(!manuallyMuted, policy.EffectiveMuted);
     }
 
     [Theory]
@@ -63,22 +66,21 @@ public class MeetingCallTrackerTests
     {
         var tracker = new MeetingCallTracker(application);
         var open = new HashSet<MeetingWindow> { First };
-        var current = ActivityState.Unknown;
         var slot = new MainWindow.DetectorSlot(application,
-            () => tracker.Evaluate(Idle, open.Contains), state => current = state,
+            () => tracker.Evaluate(Idle, open.Contains),
             detail => tracker.Unavailable(detail, open.Contains));
         slot.Set(tracker.Evaluate(Idle with { CallWindows = [First] }, open.Contains));
 
         foreach (var detail in new[] { "Scan timed out.", "Scan completed too late.", "Scan failed." })
         {
             slot.SetUnavailable(detail);
-            Assert.Equal(ActivityState.Active, current);
+            Assert.Equal(ActivityState.Active, slot.Snapshot.State);
             Assert.Contains(detail, slot.Snapshot.Detail);
         }
 
         open.Clear();
         slot.SetUnavailable("Still timed out.");
-        Assert.Equal(ActivityState.Unknown, current);
+        Assert.Equal(ActivityState.Unknown, slot.Snapshot.State);
         Assert.Contains("Still timed out.", slot.Snapshot.Detail);
         Assert.Equal(ActivityState.Inactive, tracker.Evaluate(Idle, open.Contains).State);
     }

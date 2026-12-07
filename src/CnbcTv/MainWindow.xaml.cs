@@ -32,9 +32,8 @@ public partial class MainWindow : Window
     private string? muteFailure;
     private string? configurationError;
     private bool settingFavorite;
-    private string StartupChannelName => settings.FavoriteChannelName
+    private string StartupChannelName => settings.ConfirmedChannelName
         ?? (settings.ChannelPage == AppSettings.DefaultChannelPage ? "CNBC" : "favorite channel");
-    private const string LockedNotice = "Mute is locked.";
 
     public MainWindow()
     {
@@ -56,8 +55,8 @@ public partial class MainWindow : Window
         var zoom = new CallActivityDetector();
         detectors =
         [
-            new("Teams", teams.Inspect, mute.UpdateTeams, teams.Unavailable),
-            new("Zoom", zoom.InspectZoomDesktop, mute.UpdateZoomDesktop, zoom.Unavailable)
+            new("Teams", teams.Inspect, teams.Unavailable),
+            new("Zoom", zoom.InspectZoomDesktop, zoom.Unavailable)
         ];
         Topmost = settings.AlwaysOnTop;
         PinButton.IsChecked = Topmost;
@@ -121,14 +120,13 @@ public partial class MainWindow : Window
             if (closing) return;
             var core = Player.CoreWebView2
                 ?? throw new InvalidOperationException("WebView2 initialized without a browser instance.");
-            core.IsMuted = true;
+            core.IsMuted = mute.EffectiveMuted;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
             core.IsMutedChanged += (_, _) => ApplyMute();
             core.NavigationCompleted += OnNavigationCompleted;
             core.ProcessFailed += (_, args) =>
             {
-                mute.SetPlaybackReady(false);
                 error = $"Browser process failed ({args.ProcessFailedKind}); mute cannot be confirmed. Restart Favorite TV.";
                 ApplyMute();
             };
@@ -154,7 +152,6 @@ public partial class MainWindow : Window
         {
             if (closing) return;
             error = "Microsoft Edge WebView2 Runtime is missing. Install it, then restart Favorite TV.";
-            mute.SetPlaybackReady(false);
             RenderStatus();
             ShowMissingWebView2Prompt();
         }
@@ -162,7 +159,6 @@ public partial class MainWindow : Window
             or UnauthorizedAccessException or COMException or InvalidOperationException or ArgumentException)
         {
             error = $"TV browser initialization failed: {exception.Message}";
-            mute.SetPlaybackReady(false);
             RenderStatus();
         }
     }
@@ -172,7 +168,6 @@ public partial class MainWindow : Window
         if (!e.IsSuccess)
         {
             error = $"TV navigation failed: {e.WebErrorStatus} (HTTP {e.HttpStatusCode}).";
-            mute.SetPlaybackReady(false);
             ApplyMute();
             return;
         }
@@ -180,7 +175,6 @@ public partial class MainWindow : Window
         if (Player.Source is { } source && source.Host == "tv.youtube.com"
             && source.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal))
         {
-            mute.SetPlaybackReady(true);
             ApplyMute();
         }
         else if (Player.Source?.Host != "tv.youtube.com")
@@ -197,7 +191,6 @@ public partial class MainWindow : Window
         activeChannelPage = settings.ChannelPage;
         resolvedWatch = null;
         awaitingPlay = false;
-        mute.SetPlaybackReady(false);
         ApplyMute();
         notice = $"Opening {StartupChannelName}'s current live program...";
         liveDeadline = DateTime.UtcNow.AddSeconds(30);
@@ -305,18 +298,18 @@ public partial class MainWindow : Window
             detector.Started = DateTime.UtcNow;
             detector.Scan = Task.Run(detector.Inspect);
         }
+        mute.UpdateCalls(detectors[0].Snapshot.State, detectors[1].Snapshot.State);
         ApplyMute();
     }
 
-    internal sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Action<ActivityState> update,
-        Func<string, ActivitySnapshot> unavailable)
+    internal sealed class DetectorSlot(string name, Func<ActivitySnapshot> inspect, Func<string, ActivitySnapshot> unavailable)
     {
         public string Name { get; } = name;
         public Func<ActivitySnapshot> Inspect { get; } = inspect;
         public Task<ActivitySnapshot>? Scan { get; set; }
         public DateTime Started { get; set; }
         public ActivitySnapshot Snapshot { get; private set; } = new(ActivityState.Unknown, $"{name} detector is initializing.");
-        public void Set(ActivitySnapshot snapshot) { Snapshot = snapshot; update(snapshot.State); }
+        public void Set(ActivitySnapshot snapshot) => Snapshot = snapshot;
         public void SetUnavailable(string detail) => Set(unavailable(detail));
     }
 
@@ -345,18 +338,20 @@ public partial class MainWindow : Window
 
     private void RenderStatus()
     {
-        if (notice == LockedNotice && !mute.Enforced) notice = null;
         MuteButton.Content = muteFailure is not null ? "Mute failed"
-            : mute.Enforced ? "Muted (locked)" : mute.UserMuted ? "Unmute" : "Mute";
+            : mute.EffectiveMuted ? "Unmute" : "Mute";
         var reportedDetectors = detectors.Where(d => d.Snapshot.State != ActivityState.Inactive).ToArray();
         var reason = string.Join(" ", reportedDetectors.Select(d => d.Snapshot.State == ActivityState.Active
             ? $"{d.Name} call detected." : $"{d.Name} detection unavailable."));
         if (!reportedDetectors.Any(d => d.Snapshot.State == ActivityState.Active))
             reason = $"No Teams or Zoom calls detected. {reason}".TrimEnd();
         var details = string.Join(" ", reportedDetectors.Select(d => $"{d.Name}: {d.Snapshot.Detail}"));
-        MuteButton.ToolTip = $"{details} Mute/unmute TV (Ctrl+Shift+M). Call detection is best-effort and desktop-only.";
+        MuteButton.ToolTip = $"{details} Mute/unmute TV (Ctrl+Shift+M). Manual control is always available, including during calls. Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
-        var messages = new[] { updateStatus, StatusText.SummarizeError(muteFailure),
+        var favoriteWarning = settings.FavoriteChannelNameNeedsRefresh
+            ? "The saved favorite name needs verification. Use Set current channel as favorite to refresh it; the startup channel is unchanged."
+            : null;
+        var messages = new[] { updateStatus, StatusText.SummarizeError(muteFailure), favoriteWarning,
             StatusText.SummarizeError(configurationError), StatusText.SummarizeError(error), reason, notice };
         var text = string.Join(" ", messages.Where(message => !string.IsNullOrWhiteSpace(message))).ReplaceLineEndings(" ");
         if (Status.Text != text)
@@ -364,7 +359,7 @@ public partial class MainWindow : Window
             Status.Text = text;
             RestartStatusScroll();
         }
-        var fullDetails = new[] { updateError ?? updateStatus, muteFailure, configurationError, error, reason, notice, details };
+        var fullDetails = new[] { updateError ?? updateStatus, muteFailure, configurationError, favoriteWarning, error, reason, notice, details };
         StatusBar.ToolTip = string.Join("\n", fullDetails.Where(message => !string.IsNullOrWhiteSpace(message)));
         RefreshStatusBarVisibility();
     }
@@ -416,12 +411,7 @@ public partial class MainWindow : Window
     private void OnMute(object sender, RoutedEventArgs e)
     {
         ShowControls();
-        if (!mute.TryToggleManual())
-        {
-            notice = LockedNotice;
-            RenderStatus();
-            return;
-        }
+        mute.ToggleManual();
         notice = null;
         settings.UserMuted = mute.UserMuted;
         ApplyMute();
@@ -483,17 +473,19 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("The channel changed while it was being read. Try setting the favorite again.");
             FavoriteChannel? knownChannel = null;
             if (source.GetLeftPart(UriPartial.Path) == resolvedWatch && activeChannelPage == settings.ChannelPage
-                && (settings.FavoriteChannelName is not null || settings.ChannelPage == AppSettings.DefaultChannelPage))
+                && (settings.ConfirmedChannelName is not null || settings.ChannelPage == AppSettings.DefaultChannelPage))
                 knownChannel = new(settings.ChannelPage, StartupChannelName);
             var channel = FavoriteChannel.Read(json, source, knownChannel);
             var previousPage = settings.ChannelPage;
             var previousName = settings.FavoriteChannelName;
+            var previousNameVersion = settings.FavoriteChannelNameVersion;
             settings.SetFavoriteChannel(channel.Page, channel.Name);
             try { SettingsStore.Save(settings); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 settings.ChannelPage = previousPage;
                 settings.FavoriteChannelName = previousName;
+                settings.FavoriteChannelNameVersion = previousNameVersion;
                 throw;
             }
             Title = settings.WindowTitle;
@@ -523,7 +515,7 @@ public partial class MainWindow : Window
         }
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
-        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. Only a detected call or unavailable playback locks mute. Unknown or failed detection shows a warning but leaves manual mute available once playback is ready. Your previous manual preference returns when no call is detected, even if detection was lost during an ongoing call. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
+        MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. When a meeting is first detected, TV mute turns on. You can always mute or unmute manually; detector refreshes and overlapping calls do not cancel your override. When no call remains detected, the mute preference from before the call returns. Manual changes during a call apply only to that call. Unknown detection or unavailable playback never forces or locks mute. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
             "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Information);
     private void OnPrivacy(object sender, RoutedEventArgs e)
     {

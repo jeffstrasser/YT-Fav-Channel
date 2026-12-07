@@ -134,4 +134,36 @@ public class ChannelSettingsTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
+
+    [Theory]
+    [InlineData(AppSettings.DefaultChannelPage, "Favorite TV - CNBC", false)]
+    [InlineData("https://tv.youtube.com/browse/UC123", "Favorite TV", true)]
+    public void LegacyShowNamesAreNotDisplayedAndTheStartupChannelIsPreserved(string page, string title, bool needsRefresh)
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, "channel-settings-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "settings.json");
+        try
+        {
+            SettingsStore.Save(new AppSettings
+            {
+                ChannelPage = page, FavoriteChannelName = "Mad Money",
+                UserMuted = true, AlwaysOnTop = true
+            }, path);
+            var settings = SettingsStore.Load(path);
+            Assert.Equal(page, settings.ChannelPage);
+            Assert.Equal(title, settings.WindowTitle);
+            Assert.Equal(needsRefresh, settings.FavoriteChannelNameNeedsRefresh);
+            Assert.True(settings.UserMuted);
+            Assert.True(settings.AlwaysOnTop);
+            SettingsStore.Save(settings, path);
+            Assert.Equal(title, SettingsStore.Load(path).WindowTitle);
+
+            settings.SetFavoriteChannel(page, "Verified channel");
+            SettingsStore.Save(settings, path);
+            var refreshed = SettingsStore.Load(path);
+            Assert.Equal("Favorite TV - Verified channel", refreshed.WindowTitle);
+            Assert.False(refreshed.FavoriteChannelNameNeedsRefresh);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
 }
