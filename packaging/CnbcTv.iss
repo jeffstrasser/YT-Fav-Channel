@@ -25,7 +25,7 @@ DefaultGroupName=CNBC TV
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 MinVersion=10.0.19045
-ArchitecturesAllowed=x86os or x64os or arm64
+ArchitecturesAllowed=x64os or arm64
 ArchitecturesInstallIn64BitMode=x64os or arm64
 AppMutex=Local\CnbcTv.Desktop
 CloseApplications=no
@@ -44,12 +44,11 @@ SignedUninstaller=yes
 #endif
 
 [Messages]
-WelcomeLabel2=This will install CNBC TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64, ARM64 or x86 build for your PC.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying CNBC are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, use the app's Install WebView2 runtime menu item, then restart the app.
+WelcomeLabel2=This will install CNBC TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64 or ARM64 build for your PC. 32-bit Windows is not supported.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying CNBC are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, the app provides Microsoft's runtime download link when browser initialization fails.
 
 [Files]
 Source: "{#PayloadDir}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeX64
 Source: "{#PayloadDir}\arm64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeArm64
-Source: "{#PayloadDir}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeX86
 
 [Icons]
 Name: "{group}\Favorite Channel TV"; Filename: "{app}\FavoriteChannelTV.exe"; WorkingDir: "{app}"
@@ -77,9 +76,4 @@ end;
 function IsNativeArm64: Boolean;
 begin
   Result := ProcessorArchitecture = paArm64;
-end;
-
-function IsNativeX86: Boolean;
-begin
-  Result := ProcessorArchitecture = paX86;
 end;

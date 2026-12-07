@@ -1,0 +1,79 @@
+name: Windows release validation
+
+on:
+  push:
+    branches: [jeffstrasser-build-and-release]
+    paths:
+      - .github/workflows/release-validation.yml
+      - tests/ReleaseInstall.Tests.ps1
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Signed candidate release tag to validate
+        required: true
+        default: '11'
+      previous_tag:
+        description: Previous supported release for upgrade validation
+        required: true
+        default: '10'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate ${{ matrix.architecture }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: x64
+            runner: windows-2025
+          - architecture: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.404
+      - name: Application tests
+        shell: pwsh
+        run: |
+          dotnet test .\tests\CnbcTv.Tests\CnbcTv.Tests.csproj --configuration Release --nologo --verbosity minimal --logger "trx;LogFileName=application.trx" --results-directory .\artifacts\validation-results
+          if ($LASTEXITCODE -ne 0) { throw 'Application tests failed.' }
+      - name: Download exact signed release candidate
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RELEASE_TAG -notmatch '^[1-9][0-9]*$' -or $env:PREVIOUS_TAG -notmatch '^[1-9][0-9]*$') { throw 'Invalid release tag.' }
+          $json = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json targetCommitish
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate release lookup failed.' }
+          $candidate = $json | ConvertFrom-Json
+          if ($candidate.targetCommitish -ne (git rev-parse HEAD).Trim()) { throw 'Candidate and validation source revisions differ.' }
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --dir .\artifacts\candidate --pattern "favorite-channel-tv-$env:RELEASE_TAG-setup.exe" --pattern "favorite-channel-tv-$env:RELEASE_TAG-win-$env:ARCHITECTURE.zip" --pattern "SHA256SUMS-$env:RELEASE_TAG-installer.txt" --pattern "SHA256SUMS-$env:RELEASE_TAG.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Signed candidate download failed.' }
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --dir .\artifacts\previous --pattern "*-$env:PREVIOUS_TAG-setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed.' }
+      - name: Disposable installation, native launch, upgrade and uninstall
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          DISPOSABLE_RELEASE_VALIDATION: 'true'
+        run: |
+          .\tests\ReleaseInstall.Tests.ps1 -CandidateDirectory .\artifacts\candidate -PreviousDirectory .\artifacts\previous -Architecture '${{ matrix.architecture }}' -Version '${{ inputs.release_tag }}.0.0.0' -PreviousVersion '${{ inputs.previous_tag }}.0.0.0'
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validation-${{ matrix.architecture }}
+          path: artifacts/validation-results/
+          if-no-files-found: error
+          retention-days: 14

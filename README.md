@@ -22,12 +22,15 @@ and run `FavoriteChannelTV.exe`. Keep its supporting DLLs and runtime files besi
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
-Release 4 also includes **one universal per-user installer** named
-`favorite-channel-tv-4-setup.exe`. It contains all three builds and automatically installs
-the native **x64, ARM64 or x86** build for your Windows installation, including
-ARM64 on ARM-based PCs rather than an emulated x86 build. Setup adds Start menu
+Release 11 includes **one architecture-selecting per-user installer** named
+`favorite-channel-tv-11-setup.exe`. It contains both builds and automatically installs
+the native **x64 or ARM64** build for your Windows installation, including
+ARM64 on ARM-based PCs rather than an emulated build. Starting with release 11,
+32-bit Windows/x86 is no longer a release target, at the user's request.
+Setup adds Start menu
 shortcuts and an entry in Windows Installed apps; it requires no administrator
-access. Packages are unsigned, so Windows may warn about an unknown publisher.
+access. Releases use the private publisher signature described below; Windows
+can still warn about or block an untrusted publisher.
 
 Installer upgrades replace the app files. Close CNBC TV before
 installing or uninstalling. Uninstall removes program files and shortcuts, but
@@ -137,7 +140,7 @@ For download checks using an already signed installer, run
 It verifies signature, hash, version, download-origin marking, cancellation and
 existing-file protection without launching Setup or an app. This does not
 substitute for native execution and disposable interactive install/upgrade/
-uninstall checks on x86, x64 and ARM64 with the relevant Defender rules enabled.
+uninstall checks on x64 and ARM64 with the relevant Defender rules enabled.
 
 ## Live startup
 
@@ -232,7 +235,7 @@ dedicated legacy `UpdateHelper` directory
 when upgrading. Older updaters expect the former installer filename and require
 one manual installation of a release using the new naming convention.
 
-For the GitHub release installer, install Inno Setup 6.7 or later, put all three
+For the GitHub release installer, install Inno Setup 6.7 or later, put both
 release ZIPs and `SHA256SUMS-<release>.txt` in `artifacts`, then run:
 
 ```powershell
@@ -244,13 +247,25 @@ architectures and version metadata, and creates one offline installer plus a
 separate installer checksum file under `artifacts\installers\4`. It packages the exact
 released binaries without rebuilding them. Use a fresh `-OutputDirectory`
 for repeat builds; `-CompilerPath` can locate `ISCC.exe` if it is not installed
-in a standard location. The setup bootstrapper is x86 so it can start on all
-three supported architectures; only the selected native app payload is
+in a standard location. The setup bootstrapper is x86, but its supported
+operating systems are x64 and ARM64 Windows only; only the selected native app payload is
 installed. This EXE installer is for GitHub distribution;
 it is unsigned unless private signing is explicitly requested as described below.
 
 Installer input-guard tests can be run with
 `.\tests\InstallerPackaging.Tests.ps1 -CompilerPath 'C:\path\to\ISCC.exe'`.
+
+The manually dispatched **Windows release validation** GitHub Actions workflow
+runs on disposable native x64 and ARM64 hosted runners. It checks out the
+candidate's exact revision, runs the application tests, downloads the signed
+candidate from a draft, and verifies native installation, launch with WebView2,
+upgrade from the previous release, settings/profile preservation and uninstall.
+It also tests a standalone candidate install/uninstall. Evidence is uploaded
+as workflow artifacts. The destructive installation script refuses to run
+outside the disposable-workflow context. It does not import signing certificates,
+change Defender policy or publish releases; local signing keys stay local.
+Hosted-runner checks do not prove acceptance by an organization's security
+policy or verify signed-in YouTube TV playback or live meeting detection.
 
 ### Private publisher signing
 
@@ -266,7 +281,7 @@ See `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert` for local identities.
   -OutputDirectory '.\artifacts\privately-signed-4'
 ```
 
-This signs and SHA-256 timestamps `FavoriteChannelTV.exe` and `FavoriteChannelTV.dll` for all three
+This signs and SHA-256 timestamps `FavoriteChannelTV.exe` and `FavoriteChannelTV.dll` for both
 architectures, plus Setup, its temporary copies, and the uninstaller via Inno's
 signing hook. Third-party binaries retain their original signatures. The input
 ZIPs are unchanged; signed ZIPs and new checksums are generated in the output's
