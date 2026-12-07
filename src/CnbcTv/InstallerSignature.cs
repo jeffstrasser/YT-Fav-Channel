@@ -4,11 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-#if UPDATE_HELPER
-namespace CnbcTv.Updater
-#else
 namespace CnbcTv
-#endif
 {
     public static class InstallerSignature
     {

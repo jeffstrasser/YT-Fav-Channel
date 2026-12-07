@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace CnbcTv;
 
@@ -42,6 +43,7 @@ public partial class MainWindow
             || !manual && !UpdateSchedule.IsDue(DateTimeOffset.UtcNow, previousUpdateCheck)) return;
         checkingUpdate = true;
         previousUpdateCheck = DateTimeOffset.UtcNow;
+        var downloadRequested = false;
         try
         {
             SetUpdateStatus("Checking for updates...");
@@ -59,18 +61,46 @@ public partial class MainWindow
             }
             SetUpdateStatus($"Update available: {update.Version}.");
             if (MessageBox.Show(this,
-                $"CNBC TV {update.Version} is available (current: {current}).\n\nDownload and install it now? " +
-                "After verification, CNBC TV will close, update silently for your Windows user account, and restart. " +
-                "Settings and sign-in are preserved. Portable copies are not replaced; the installed copy is updated or created.\n\n" +
-                "This downloads the full unified installer, not a differential patch. No update is installed without your approval.",
+                $"Favorite Channel TV {update.Version} is available (current: {current}).\n\nDownload the installer? " +
+                "Choose where to save it. After verification, close the app and run Setup yourself. " +
+                "The app will not install, close or restart automatically. Settings and sign-in are preserved.\n\n" +
+                "Windows security checks remain enabled. If Windows blocks Setup, do not bypass the block. " +
+                "This downloads the full unified installer, not a differential patch.",
                 "CNBC TV update available", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
                 return;
 
-            SetUpdateStatus("Downloading and verifying the CNBC TV update. Keep this window open; playback can continue.");
+            var save = new SaveFileDialog
+            {
+                Title = "Save Favorite Channel TV installer",
+                Filter = "Windows installer (*.exe)|*.exe",
+                FileName = Path.GetFileName(update.InstallerUrl.LocalPath),
+                DefaultExt = ".exe",
+                AddExtension = true,
+                CheckPathExists = true,
+                OverwritePrompt = false
+            };
+            save.FileOk += (_, args) =>
+            {
+                if (!File.Exists(save.FileName)) return;
+                args.Cancel = true;
+                MessageBox.Show(this, "That file already exists. Choose a different filename.",
+                    "Save update", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
+            if (save.ShowDialog(this) != true) return;
+
+            downloadRequested = true;
+            SetUpdateStatus("Downloading and verifying the installer. Keep this window open; playback can continue.");
             var directory = Path.Combine(SettingsStore.DirectoryPath, "Updates", Guid.NewGuid().ToString("N"));
-            var installer = await service.DownloadAsync(update, directory, updateCancellation.Token);
-            await UpdateInstaller.StartAsync(installer, update, updateCancellation.Token);
-            if (!closing) Close();
+            await UpdateDownload.SaveAsync(service, update, directory, save.FileName, updateCancellation.Token);
+            if (closing) return;
+            var instructions = $"Verified installer saved:\n{save.FileName}\n\n" +
+                "When ready, close Favorite Channel TV, then open this file in File Explorer and follow Setup. " +
+                "Launch the app yourself when installation finishes. Nothing has been installed automatically.\n\n" +
+                "Settings and sign-in are preserved. Portable copies are not replaced; Setup updates or creates the installed copy. " +
+                "If Windows blocks the installer, leave the protection enabled and do not bypass the block.";
+            SetUpdateStatus("Installer saved. Install manually when ready.", instructions);
+            MessageBox.Show(this, instructions, "Favorite Channel TV download complete",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException) when (updateCancellation.IsCancellationRequested)
         {
@@ -81,7 +111,7 @@ public partial class MainWindow
             if (closing) return;
             var detail = $"{exception.Message} Use ... > Check for updates to retry.";
             SetUpdateStatus("Update failed.", detail);
-            if (manual) MessageBox.Show(this, detail, "CNBC TV update failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (manual || downloadRequested) MessageBox.Show(this, detail, "Favorite Channel TV download failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { checkingUpdate = false; }
     }

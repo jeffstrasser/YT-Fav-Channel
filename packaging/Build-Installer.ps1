@@ -60,7 +60,7 @@ foreach ($line in Get-Content (Join-Path $ArchiveDirectory "SHA256SUMS-$ReleaseN
 }
 $architectures = @('x64', 'arm64', 'x86')
 foreach ($architecture in $architectures) {
-    $name = "cnbc-tv-$ReleaseNumber-win-$architecture.zip"
+    $name = "favorite-channel-tv-$ReleaseNumber-win-$architecture.zip"
     if (-not $checksums.ContainsKey($name) -or
         (Get-FileHash (Join-Path $ArchiveDirectory $name) -Algorithm SHA256).Hash -ne $checksums[$name]) {
         throw "Release archive checksum mismatch or missing checksum: $name"
@@ -81,32 +81,26 @@ $machines = @{ x64 = 0x8664; arm64 = 0xAA64; x86 = 0x014c }
 foreach ($architecture in $architectures) {
     $stage = Join-Path $OutputDirectory "payload\$architecture"
     [IO.Compression.ZipFile]::ExtractToDirectory(
-        (Join-Path $ArchiveDirectory "cnbc-tv-$ReleaseNumber-win-$architecture.zip"), $stage)
-    foreach ($file in @('CnbcTv.exe', 'coreclr.dll', 'WebView2Loader.dll',
-        'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\coreclr.dll')) {
+        (Join-Path $ArchiveDirectory "favorite-channel-tv-$ReleaseNumber-win-$architecture.zip"), $stage)
+    if (Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match 'cnbc' }) {
+        throw 'Release payload filenames must not contain CNBC. Publish into fresh directories.'
+    }
+    if (Test-Path (Join-Path $stage 'UpdateHelper')) {
+        throw 'Manual-update releases must not contain a stale UpdateHelper. Publish into fresh directories.'
+    }
+    foreach ($file in @('FavoriteChannelTV.exe', 'coreclr.dll', 'WebView2Loader.dll')) {
         Assert-NativeArchitecture (Join-Path $stage $file) $machines[$architecture]
     }
-    $version = (Get-Item (Join-Path $stage 'CnbcTv.exe')).VersionInfo
+    $version = (Get-Item (Join-Path $stage 'FavoriteChannelTV.exe')).VersionInfo
     if ($version.FileVersion -ne "$ReleaseNumber.0.0.0" -or $version.ProductVersion -ne "$ReleaseNumber") {
         throw "Payload version does not match release $ReleaseNumber."
     }
-    $runtime = Get-Content (Join-Path $stage 'CnbcTv.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $runtime = Get-Content (Join-Path $stage 'FavoriteChannelTV.runtimeconfig.json') -Raw | ConvertFrom-Json
     if (-not $runtime.runtimeOptions.includedFrameworks -or (Test-Path (Join-Path $stage 'AppxManifest.xml'))) {
         throw 'Installers require self-contained portable release payloads.'
     }
-    $helperRuntime = Get-Content (Join-Path $stage 'UpdateHelper\CnbcTv.Updater.runtimeconfig.json') -Raw | ConvertFrom-Json
-    if (-not $helperRuntime.runtimeOptions.includedFrameworks) {
-        throw 'The update helper must include its own runtime.'
-    }
-    foreach ($file in @('UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
-        $helperVersion = (Get-Item (Join-Path $stage $file)).VersionInfo
-        if ($helperVersion.FileVersion -ne "$ReleaseNumber.0.0.0" -or $helperVersion.ProductVersion -ne "$ReleaseNumber") {
-            throw "Update helper version does not match release $ReleaseNumber."
-        }
-    }
     if ($CertificateThumbprint) {
-        foreach ($file in @('CnbcTv.exe', 'CnbcTv.dll',
-            'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
+        foreach ($file in @('FavoriteChannelTV.exe', 'FavoriteChannelTV.dll')) {
             Invoke-FileSigning (Join-Path $stage $file) $CertificateThumbprint $SignToolPath
         }
     }
@@ -128,7 +122,7 @@ if ($CertificateThumbprint) {
 & $CompilerPath @signingArguments /Qp "/DReleaseNumber=$ReleaseNumber" "/DPayloadDir=$payloadRoot" `
     "/DInstallerOutput=$OutputDirectory" (Join-Path $PSScriptRoot 'CnbcTv.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Universal installer compilation failed.' }
-$name = "cnbc-tv-$ReleaseNumber-setup.exe"
+$name = "favorite-channel-tv-$ReleaseNumber-setup.exe"
 $installer = Get-Item (Join-Path $OutputDirectory $name)
 Assert-NativeArchitecture $installer.FullName 0x014c
 if ($installer.VersionInfo.FileVersion.Trim() -ne "$ReleaseNumber.0.0.0" -or
@@ -140,7 +134,7 @@ if ($CertificateThumbprint) {
     Export-Certificate -Cert $certificate -FilePath (Join-Path $OutputDirectory 'FuzzyDoodle-Software.cer') | Out-Null
     $archives = New-Item (Join-Path $OutputDirectory 'signed-archives') -ItemType Directory
     $archiveHashes = foreach ($architecture in $architectures) {
-        $archiveName = "cnbc-tv-$ReleaseNumber-win-$architecture.zip"
+        $archiveName = "favorite-channel-tv-$ReleaseNumber-win-$architecture.zip"
         $archivePath = Join-Path $archives.FullName $archiveName
         [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $payloadRoot $architecture), $archivePath)
         '{0}  {1}' -f (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant(), $archiveName

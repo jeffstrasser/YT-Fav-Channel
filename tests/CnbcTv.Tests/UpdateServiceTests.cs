@@ -41,8 +41,8 @@ public class UpdateServiceTests
 
     [Theory]
     [InlineData("https://example.com/installer.exe", "sha256:")]
-    [InlineData("https://github.com/other/repo/releases/download/6/cnbc-tv-6-setup.exe", "sha256:")]
-    [InlineData("http://github.com/jeffstrasser/youtube-CNBC-desktop/releases/download/6/cnbc-tv-6-setup.exe", "sha256:")]
+    [InlineData("https://github.com/other/repo/releases/download/6/favorite-channel-tv-6-setup.exe", "sha256:")]
+    [InlineData("http://github.com/jeffstrasser/YT-Fav-Channel/releases/download/6/favorite-channel-tv-6-setup.exe", "sha256:")]
     [InlineData(null, "sha512:")]
     [InlineData(null, "")]
     public void RejectsUnexpectedDownloadOriginsAndDigests(string? url, string digestPrefix) =>
@@ -156,23 +156,6 @@ public class UpdateServiceTests
     }
 
     [Fact]
-    public void HandoffKeepsPathsAsSeparateArgumentsAndWaitsForParent()
-    {
-        const string path = @"C:\A path with spaces & punctuation\update-setup.exe";
-        var update = new AppUpdate(new(6, 0, 0, 0), new("https://github.com/test"), 1, new string('a', 64));
-        var start = UpdateInstaller.CreateStartInfo(path, update, @"Local\CnbcTv.Update.test");
-        Assert.False(start.UseShellExecute);
-        Assert.Equal(Path.GetDirectoryName(path), start.WorkingDirectory);
-        Assert.Equal(path, start.ArgumentList[start.ArgumentList.IndexOf("-InstallerPath") + 1]);
-        Assert.Equal(Environment.ProcessId.ToString(), start.ArgumentList[start.ArgumentList.IndexOf("-ParentId") + 1]);
-        Assert.Equal("6.0.0.0", start.ArgumentList[start.ArgumentList.IndexOf("-ExpectedVersion") + 1]);
-        Assert.Equal(Path.Combine(Path.GetDirectoryName(path)!, "UpdateHelper", "CnbcTv.Updater.exe"), start.FileName);
-        var request = Updater.UpdateRequest.Parse(start.ArgumentList.ToArray());
-        using var parent = System.Diagnostics.Process.GetCurrentProcess();
-        Assert.Equal(parent.StartTime.ToUniversalTime().Ticks, request.ParentStartTicks);
-    }
-
-    [Fact]
     public void DoesNotAcceptUnsignedExecutablesAsUpdates()
     {
         var file = Path.GetTempFileName();
@@ -188,8 +171,8 @@ public class UpdateServiceTests
             prerelease = false,
             assets = Enumerable.Range(0, assetCount).Select(_ => new
             {
-                name = $"cnbc-tv-{tag}-setup.exe",
-                browser_download_url = url ?? $"https://github.com/jeffstrasser/youtube-CNBC-desktop/releases/download/{tag}/cnbc-tv-{tag}-setup.exe",
+                name = $"favorite-channel-tv-{tag}-setup.exe",
+                browser_download_url = url ?? $"https://github.com/jeffstrasser/YT-Fav-Channel/releases/download/{tag}/favorite-channel-tv-{tag}-setup.exe",
                 size,
                 digest = digest ?? "sha256:" + new string('a', 64)
             })
