@@ -30,14 +30,14 @@ ArchitecturesInstallIn64BitMode=x64os or arm64
 AppMutex=Local\CnbcTv.Desktop
 CloseApplications=no
 RestartApplications=no
-UninstallDisplayIcon={app}\CnbcTv.exe
+UninstallDisplayIcon={app}\FavoriteChannelTV.exe
 SetupIconFile=..\src\CnbcTv\Assets\CnbcTv.ico
 InfoBeforeFile=..\PRIVACY.md
 WizardStyle=modern
 Compression=lzma2/normal
 SolidCompression=yes
 OutputDir={#InstallerOutput}
-OutputBaseFilename=cnbc-tv-{#ReleaseNumber}-setup
+OutputBaseFilename=favorite-channel-tv-{#ReleaseNumber}-setup
 #ifdef PrivateSigning
 SignTool=FuzzyDoodle
 SignedUninstaller=yes
@@ -52,11 +52,21 @@ Source: "{#PayloadDir}\arm64\*"; DestDir: "{app}"; Flags: ignoreversion recurses
 Source: "{#PayloadDir}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeX86
 
 [Icons]
-Name: "{group}\CNBC TV"; Filename: "{app}\CnbcTv.exe"; WorkingDir: "{app}"
-Name: "{group}\Uninstall CNBC TV"; Filename: "{uninstallexe}"
+Name: "{group}\Favorite Channel TV"; Filename: "{app}\FavoriteChannelTV.exe"; WorkingDir: "{app}"
+Name: "{group}\Uninstall Favorite Channel TV"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\CnbcTv.exe"; Description: "Launch CNBC TV"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\FavoriteChannelTV.exe"; Description: "Launch Favorite Channel TV"; Flags: nowait postinstall skipifsilent unchecked
+
+[InstallDelete]
+Type: files; Name: "{app}\CnbcTv.exe"
+Type: files; Name: "{app}\CnbcTv.dll"
+Type: files; Name: "{app}\CnbcTv.deps.json"
+Type: files; Name: "{app}\CnbcTv.runtimeconfig.json"
+Type: files; Name: "{app}\CnbcTv.pdb"
+Type: filesandordirs; Name: "{app}\UpdateHelper"
+Type: files; Name: "{group}\CNBC TV.lnk"
+Type: files; Name: "{group}\Uninstall CNBC TV.lnk"
 
 [Code]
 function IsNativeX64: Boolean;

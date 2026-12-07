@@ -12,8 +12,8 @@ internal sealed record AppUpdate(Version Version, Uri InstallerUrl, long Size, s
 internal sealed class UpdateService(HttpClient client)
 {
     internal const long MaximumInstallerSize = 512L * 1024 * 1024;
-    internal static readonly Uri LatestRelease = new("https://api.github.com/repos/jeffstrasser/youtube-CNBC-desktop/releases/latest");
-    private const string DownloadPrefix = "https://github.com/jeffstrasser/youtube-CNBC-desktop/releases/download/";
+    internal static readonly Uri LatestRelease = new("https://api.github.com/repos/jeffstrasser/YT-Fav-Channel/releases/latest");
+    private const string DownloadPrefix = "https://github.com/jeffstrasser/YT-Fav-Channel/releases/download/";
 
     public static HttpClient CreateClient()
     {
@@ -49,7 +49,7 @@ internal sealed class UpdateService(HttpClient client)
             throw new InvalidDataException("The latest release has an unsupported version tag.");
         if (version <= current) return null;
 
-        var expectedName = $"cnbc-tv-{release.Tag}-setup.exe";
+        var expectedName = $"favorite-channel-tv-{release.Tag}-setup.exe";
         if (release.Assets?.Any(asset => asset is null) == true)
             throw new InvalidDataException("GitHub returned an invalid release asset.");
         var assets = release.Assets?.Where(asset => asset.Name == expectedName).ToArray();

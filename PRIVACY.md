@@ -51,10 +51,15 @@ or local settings are sent with these requests.
 
 Only after you approve an available update does the app download the full
 unified installer from GitHub and its release-asset CDN. It verifies its
-SHA-256 digest and pinned FuzzyDoodle Software signature, closes the app,
-installs silently for your user account, and starts the installed app again.
-Downloaded installers and diagnostic logs are retained under CnbcTv\Updates
-in local app data; they can be deleted when no update is running.
+size, SHA-256 digest, expected version and pinned FuzzyDoodle Software signature.
+You choose where to save the verified installer. The saved file retains its
+Internet origin and GitHub source URL in Windows download-origin metadata.
+The app does not run Setup, close itself for updates or restart automatically.
+Close the app and run Setup yourself when ready; Windows security checks remain
+enabled. A download is not an installation.
+Staged installers are retained under CnbcTv\Updates in local app data; they can
+be deleted when no download is running. Saved installers remain in the folder
+you chose until you delete them.
 
 GitHub privacy statement:
 https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement

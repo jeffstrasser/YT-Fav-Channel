@@ -7,18 +7,17 @@ param(
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'packaging\Signing.ps1')
 $directory = (Resolve-Path $SignedOutputDirectory).Path
 foreach ($architecture in @('x64', 'arm64', 'x86')) {
-    foreach ($name in @('CnbcTv.exe', 'CnbcTv.dll',
-        'UpdateHelper\CnbcTv.Updater.exe', 'UpdateHelper\CnbcTv.Updater.dll')) {
+    foreach ($name in @('FavoriteChannelTV.exe', 'FavoriteChannelTV.dll')) {
         Assert-FileSignature (Join-Path $directory "payload\$architecture\$name") $CertificateThumbprint
     }
 }
-$installer = @(Get-ChildItem $directory -Filter 'cnbc-tv-*-setup.exe')
+$installer = @(Get-ChildItem $directory -Filter 'favorite-channel-tv-*-setup.exe')
 if ($installer.Count -ne 1) { throw 'Expected exactly one universal installer.' }
 Assert-FileSignature $installer[0].FullName $CertificateThumbprint
 
 $probe = Join-Path $directory ('tampered-' + [guid]::NewGuid().ToString('N') + '.exe')
 try {
-    $bytes = [IO.File]::ReadAllBytes((Join-Path $directory 'payload\arm64\CnbcTv.exe'))
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $directory 'payload\arm64\FavoriteChannelTV.exe'))
     $pe = [BitConverter]::ToInt32($bytes, 0x3c)
     $optionalHeaderSize = [BitConverter]::ToUInt16($bytes, $pe + 20)
     $firstSection = $pe + 24 + $optionalHeaderSize

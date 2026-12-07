@@ -18,12 +18,12 @@ dotnet run --project .\src\CnbcTv\CnbcTv.csproj
 ```
 
 The packaged ARM64 and x64 ZIP builds are self-contained folders: extract the entire ZIP
-and run `CnbcTv.exe`. Keep its supporting DLLs and runtime files beside it.
+and run `FavoriteChannelTV.exe`. Keep its supporting DLLs and runtime files beside it.
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
 Release 4 also includes **one universal per-user installer** named
-`cnbc-tv-4-setup.exe`. It contains all three builds and automatically installs
+`favorite-channel-tv-4-setup.exe`. It contains all three builds and automatically installs
 the native **x64, ARM64 or x86** build for your Windows installation, including
 ARM64 on ARM-based PCs rather than an emulated x86 build. Setup adds Start menu
 shortcuts and an entry in Windows Installed apps; it requires no administrator
@@ -93,53 +93,51 @@ are not accessible this way; GitHub returns HTTP 404. The app reports that acces
 failure instead of claiming it is up to date. No credentials are embedded or
 requested by the updater.
 
-Accepting an update downloads the complete unified installer (not a delta patch),
-verifies GitHub's size/SHA-256 and the pinned FuzzyDoodle Software Authenticode
-signer, then closes the app and runs Setup silently for the current Windows user.
-A signed, architecture-matched compiled C# helper waits for the original app
-process (PID and start time) to exit before installing; it locks and checks the
-download, signature and version again before execution. The helper is copied,
-with its self-contained runtime, to the attempt directory so Setup can replace
-the installed files. Both its executable and managed assembly must have the
-expected publisher and current app version before launch. Setup's normal
-single-instance guard still applies. The installed app restarts after success.
-No administrator access, silent forced process termination, or trust-store
-changes are used.
+Accepting an update opens a Save dialog, then downloads the complete unified
+installer (not a delta patch) to a staging directory. Before saving, the app
+locks the downloaded file and verifies its size, SHA-256, pinned FuzzyDoodle
+Software Authenticode signer and expected version. The verified bytes are
+copied to a temporary file beside the chosen destination, marked as an Internet
+download (`Zone.Identifier`, including the source URL), and atomically moved
+to the final name without overwriting an existing file. Choose a local filesystem
+that supports Windows download-origin metadata, such as NTFS; an inability to
+record that metadata is an error, not a reason to silently omit security checks.
+Incomplete or rejected copies are not exposed as a saved installer.
 
-Settings and sign-in stay in local app data. For a portable ZIP copy, the
-update installs/updates the per-user app and starts that installed copy; it does
-not overwrite the portable folder. Logs and downloaded files are retained in
-`%LOCALAPPDATA%\CnbcTv\Updates\<attempt>`; remove old attempt folders only when
-no update is running. Installation/helper failures show a message with the log
-location rather than claiming success. Setup failure does not restart the app.
-If Setup succeeds but verification or restart fails, the message explicitly
-distinguishes that outcome from installation failure. A blocked restart asks
-you to open CNBC TV manually.
+The app never starts Setup, closes itself for an update, or restarts afterward.
+After a successful save it shows the installer path and instructions: close the
+app when ready, find the installer in File Explorer, and run Setup interactively.
+Launch the installed app yourself, or explicitly select Setup's initially
+unchecked launch option. A saved download is not reported as an installed update.
 
-Updating uses no PowerShell, scripts, execution-policy bypass, or dynamic
-compilation. Build/signing/test scripts still use PowerShell on the developer
-machine. Defender and organizational security policies remain enabled and
-can still block the helper, installer or app; no exclusions are added.
-Self-signing does not establish public trust or eliminate Windows warnings.
-Publicly trusted signing or administrator approval may still be necessary.
-Existing PowerShell-updater versions need one manual installation of a
-release containing the compiled helper.
+Settings and sign-in stay in local app data. Setup preserves the existing
+per-user installation identity. For a portable ZIP copy, Setup updates or creates
+the installed copy; it does not overwrite the portable folder. Staged downloads
+remain in `%LOCALAPPDATA%\CnbcTv\Updates\<attempt>` and the saved installer stays
+where you chose. Remove old attempts only when no download is running.
+
+No update helper, scripts, PowerShell, silent installation, execution-policy
+bypass or dynamic compilation is shipped or invoked for updating.
+Build/signing/test scripts still use PowerShell on the developer machine.
+No new service, paid signing account, certificate installation, trust-store
+change or Defender exclusion is required for this workflow. Windows security
+checks remain enabled and may still block the installer or app; if blocked,
+stop rather than bypassing protection. Self-signing does not establish public
+trust or guarantee organizational-policy acceptance.
 
 Release publishers must include the numeric version tag's unified
-`cnbc-tv-<tag>-setup.exe`, GitHub's SHA-256 asset digest, matching Windows file
+`favorite-channel-tv-<tag>-setup.exe`, GitHub's SHA-256 asset digest, matching Windows file
 version and the expected signing key. Drafts, prereleases, older/equal versions,
-unsigned packages and unexpected publishers are not installed. Signing-key
+unsigned packages and unexpected publishers are not saved as verified downloads. Signing-key
 rotation requires shipping an app update with the new trusted fingerprint first.
 The first updater-enabled release must be installed manually on older copies.
 
-For an isolated helper check using an already signed release, run
-`.\tests\UpdateInstaller.Tests.ps1 -SignedInstaller <setup.exe> -SignedAppDirectory <signed-payload-directory> -Version <four-part-version>`.
-It runs compiled helper tests with real package signatures, hashes, versions
-and file locking, plus handoff, parent identity, Setup failure and blocked
-restart scenarios. Setup and app launch are intercepted, so it does not modify
-an installation. This does not substitute for native execution and disposable
-install/upgrade/uninstall checks on x86, x64 and ARM64, including a complete
-update with the relevant Defender attack-surface-reduction rule enabled.
+For download checks using an already signed installer, run
+`.\tests\UpdateDownload.Tests.ps1 -SignedInstaller <setup.exe> -Version <four-part-version>`.
+It verifies signature, hash, version, download-origin marking, cancellation and
+existing-file protection without launching Setup or an app. This does not
+substitute for native execution and disposable interactive install/upgrade/
+uninstall checks on x86, x64 and ARM64 with the relevant Defender rules enabled.
 
 ## Live startup
 
@@ -219,13 +217,20 @@ settings and mute failures are displayed explicitly.
 
 ```powershell
 dotnet test .\tests\CnbcTv.Tests\CnbcTv.Tests.csproj --configuration Release
-dotnet publish .\src\CnbcTv\CnbcTv.csproj --configuration Release --runtime win-arm64 --self-contained true --output .\artifacts\cnbc-tv-win-arm64
+dotnet publish .\src\CnbcTv\CnbcTv.csproj --configuration Release --runtime win-arm64 --self-contained true --output .\artifacts\favorite-channel-tv-win-arm64
 ```
 
-The application and updater share their version in `src\Directory.Build.props`.
-Publishing the app automatically publishes `UpdateHelper` for the same runtime,
-version and self-contained setting. Keep that entire subfolder in release ZIPs;
-installer packaging rejects missing, wrong-version or wrong-architecture helpers.
+The application version is in `src\Directory.Build.props`. Publishing produces
+only the self-contained app; no updater helper or duplicate runtime is included.
+Installer packaging rejects a stale `UpdateHelper` directory.
+Distribution filenames use `FavoriteChannelTV` for binaries and
+`favorite-channel-tv` for installers and archives. Always publish into fresh
+directories; packaging rejects payload filenames containing the former channel
+name. Installation identity, settings and browser-profile locations are unchanged.
+Setup removes the specifically named legacy app binaries and shortcuts and the
+dedicated legacy `UpdateHelper` directory
+when upgrading. Older updaters expect the former installer filename and require
+one manual installation of a release using the new naming convention.
 
 For the GitHub release installer, install Inno Setup 6.7 or later, put all three
 release ZIPs and `SHA256SUMS-<release>.txt` in `artifacts`, then run:
@@ -261,8 +266,7 @@ See `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert` for local identities.
   -OutputDirectory '.\artifacts\privately-signed-4'
 ```
 
-This signs and SHA-256 timestamps `CnbcTv.exe`, `CnbcTv.dll`,
-`UpdateHelper\CnbcTv.Updater.exe` and `UpdateHelper\CnbcTv.Updater.dll` for all three
+This signs and SHA-256 timestamps `FavoriteChannelTV.exe` and `FavoriteChannelTV.dll` for all three
 architectures, plus Setup, its temporary copies, and the uninstaller via Inno's
 signing hook. Third-party binaries retain their original signatures. The input
 ZIPs are unchanged; signed ZIPs and new checksums are generated in the output's

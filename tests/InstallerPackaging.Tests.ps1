@@ -36,8 +36,8 @@ Set-Content $checksums @("$hash  duplicate.zip", "$hash  duplicate.zip") -Encodi
 Assert-Rejected 'Invalid or duplicate release checksum entry'
 Set-Content $checksums "$hash  unrelated.zip" -Encoding ASCII
 Assert-Rejected 'checksum mismatch or missing checksum'
-[IO.File]::WriteAllText((Join-Path $fixture 'cnbc-tv-4-win-x64.zip'), 'modified archive')
-Set-Content $checksums "$hash  cnbc-tv-4-win-x64.zip" -Encoding ASCII
+[IO.File]::WriteAllText((Join-Path $fixture 'favorite-channel-tv-4-win-x64.zip'), 'modified archive')
+Set-Content $checksums "$hash  favorite-channel-tv-4-win-x64.zip" -Encoding ASCII
 Assert-Rejected 'checksum mismatch or missing checksum'
 
 Write-Output 'Installer input tests passed: unsafe names, duplicate/missing checksums and modified archives are rejected before creating output.'
