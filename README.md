@@ -96,8 +96,12 @@ requested by the updater.
 Accepting an update downloads the complete unified installer (not a delta patch),
 verifies GitHub's size/SHA-256 and the pinned FuzzyDoodle Software Authenticode
 signer, then closes the app and runs Setup silently for the current Windows user.
-A separate helper waits for the app process to exit before installing; it
-checks the download and signature again before execution. Setup's normal
+A signed, architecture-matched compiled C# helper waits for the original app
+process (PID and start time) to exit before installing; it locks and checks the
+download, signature and version again before execution. The helper is copied,
+with its self-contained runtime, to the attempt directory so Setup can replace
+the installed files. Both its executable and managed assembly must have the
+expected publisher and current app version before launch. Setup's normal
 single-instance guard still applies. The installed app restarts after success.
 No administrator access, silent forced process termination, or trust-store
 changes are used.
@@ -107,9 +111,19 @@ update installs/updates the per-user app and starts that installed copy; it does
 not overwrite the portable folder. Logs and downloaded files are retained in
 `%LOCALAPPDATA%\CnbcTv\Updates\<attempt>`; remove old attempt folders only when
 no update is running. Installation/helper failures show a message with the log
-location rather than claiming success. A blocked PowerShell helper or a missing
-or incorrectly signed installer prevents updating; the app exposes an error.
-Self-signing still does not establish public trust or eliminate Windows warnings.
+location rather than claiming success. Setup failure does not restart the app.
+If Setup succeeds but verification or restart fails, the message explicitly
+distinguishes that outcome from installation failure. A blocked restart asks
+you to open CNBC TV manually.
+
+Updating uses no PowerShell, scripts, execution-policy bypass, or dynamic
+compilation. Build/signing/test scripts still use PowerShell on the developer
+machine. Defender and organizational security policies remain enabled and
+can still block the helper, installer or app; no exclusions are added.
+Self-signing does not establish public trust or eliminate Windows warnings.
+Publicly trusted signing or administrator approval may still be necessary.
+Existing PowerShell-updater versions need one manual installation of a
+release containing the compiled helper.
 
 Release publishers must include the numeric version tag's unified
 `cnbc-tv-<tag>-setup.exe`, GitHub's SHA-256 asset digest, matching Windows file
@@ -120,12 +134,12 @@ The first updater-enabled release must be installed manually on older copies.
 
 For an isolated helper check using an already signed release, run
 `.\tests\UpdateInstaller.Tests.ps1 -SignedInstaller <setup.exe> -SignedAppDirectory <signed-payload-directory> -Version <four-part-version>`.
-It verifies real signatures and the exit/install/restart handoff while
-intercepting Setup and app launch, so it does not modify an installation.
-The test starts fresh Windows PowerShell from the supplied packaged app
-directory, including its bundled .NET DLLs. Production starts the helper from
-the update directory, and its compiler explicitly references the running
-Windows PowerShell framework rather than the app's incompatible runtime DLLs.
+It runs compiled helper tests with real package signatures, hashes, versions
+and file locking, plus handoff, parent identity, Setup failure and blocked
+restart scenarios. Setup and app launch are intercepted, so it does not modify
+an installation. This does not substitute for native execution and disposable
+install/upgrade/uninstall checks on x86, x64 and ARM64, including a complete
+update with the relevant Defender attack-surface-reduction rule enabled.
 
 ## Live startup
 
@@ -208,6 +222,11 @@ dotnet test .\tests\CnbcTv.Tests\CnbcTv.Tests.csproj --configuration Release
 dotnet publish .\src\CnbcTv\CnbcTv.csproj --configuration Release --runtime win-arm64 --self-contained true --output .\artifacts\cnbc-tv-win-arm64
 ```
 
+The application and updater share their version in `src\Directory.Build.props`.
+Publishing the app automatically publishes `UpdateHelper` for the same runtime,
+version and self-contained setting. Keep that entire subfolder in release ZIPs;
+installer packaging rejects missing, wrong-version or wrong-architecture helpers.
+
 For the GitHub release installer, install Inno Setup 6.7 or later, put all three
 release ZIPs and `SHA256SUMS-<release>.txt` in `artifacts`, then run:
 
@@ -242,7 +261,8 @@ See `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert` for local identities.
   -OutputDirectory '.\artifacts\privately-signed-4'
 ```
 
-This signs and SHA-256 timestamps `CnbcTv.exe` and `CnbcTv.dll` for all three
+This signs and SHA-256 timestamps `CnbcTv.exe`, `CnbcTv.dll`,
+`UpdateHelper\CnbcTv.Updater.exe` and `UpdateHelper\CnbcTv.Updater.dll` for all three
 architectures, plus Setup, its temporary copies, and the uninstaller via Inno's
 signing hook. Third-party binaries retain their original signatures. The input
 ZIPs are unchanged; signed ZIPs and new checksums are generated in the output's
