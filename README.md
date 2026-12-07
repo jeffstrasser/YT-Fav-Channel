@@ -264,6 +264,9 @@ It also tests a standalone candidate install/uninstall. Evidence is uploaded
 as workflow artifacts. The destructive installation script refuses to run
 outside the disposable-workflow context. It does not import signing certificates,
 change Defender policy or publish releases; local signing keys stay local.
+GitHub requires push access to read draft releases, so these jobs use a
+short-lived `contents: write` workflow token only for the download step;
+checkout credentials are not persisted.
 Hosted-runner checks do not prove acceptance by an organization's security
 policy or verify signed-in YouTube TV playback or live meeting detection.
 
