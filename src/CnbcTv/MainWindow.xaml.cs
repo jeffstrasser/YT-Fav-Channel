@@ -31,6 +31,9 @@ public partial class MainWindow : Window
     private string? notice;
     private string? muteFailure;
     private string? configurationError;
+    private bool settingFavorite;
+    private string StartupChannelName => settings.FavoriteChannelName
+        ?? (settings.ChannelPage == AppSettings.DefaultChannelPage ? "CNBC" : "favorite channel");
     private const string LockedNotice = "Mute is locked.";
 
     public MainWindow()
@@ -41,12 +44,13 @@ public partial class MainWindow : Window
         {
             settings = SettingsStore.Load();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             settings = new AppSettings { UserMuted = true };
             configurationError = $"Settings could not be loaded: {exception.Message}. Safe defaults are muted.";
         }
 
+        Title = settings.WindowTitle;
         mute = new(settings.UserMuted);
         var teams = new TeamsActivityDetector();
         var zoom = new CallActivityDetector();
@@ -125,7 +129,7 @@ public partial class MainWindow : Window
             core.ProcessFailed += (_, args) =>
             {
                 mute.SetPlaybackReady(false);
-                error = $"Browser process failed ({args.ProcessFailedKind}); mute cannot be confirmed. Restart CNBC TV.";
+                error = $"Browser process failed ({args.ProcessFailedKind}); mute cannot be confirmed. Restart Favorite TV.";
                 ApplyMute();
             };
             core.NewWindowRequested += (_, args) =>
@@ -143,12 +147,13 @@ public partial class MainWindow : Window
             await core.AddScriptToExecuteOnDocumentCreatedAsync(InteractionScript);
             if (closing) return;
             initialized = true;
+            SetFavoriteMenu.IsEnabled = true;
             ReloadLive();
         }
         catch (WebView2RuntimeNotFoundException)
         {
             if (closing) return;
-            error = "Microsoft Edge WebView2 Runtime is missing. Install it, then restart CNBC TV.";
+            error = "Microsoft Edge WebView2 Runtime is missing. Install it, then restart Favorite TV.";
             mute.SetPlaybackReady(false);
             RenderStatus();
             ShowMissingWebView2Prompt();
@@ -194,7 +199,7 @@ public partial class MainWindow : Window
         awaitingPlay = false;
         mute.SetPlaybackReady(false);
         ApplyMute();
-        notice = "Opening CNBC's current live program...";
+        notice = $"Opening {StartupChannelName}'s current live program...";
         liveDeadline = DateTime.UtcNow.AddSeconds(30);
         liveTimer.Start();
         Player.CoreWebView2.Navigate(activeChannelPage);
@@ -207,8 +212,8 @@ public partial class MainWindow : Window
         {
             liveTimer.Stop();
             error = resolvedWatch is null
-                ? "CNBC live link was not found. No alternate stream was substituted."
-                : "Live CNBC opened but playback did not start. Use YouTube TV's Play button.";
+                ? $"{StartupChannelName} live link was not found. No alternate stream was substituted."
+                : $"Live {StartupChannelName} opened but playback did not start. Use YouTube TV's Play button.";
             RenderStatus();
             return;
         }
@@ -249,7 +254,7 @@ public partial class MainWindow : Window
                 else if (playback == "needs-click")
                 {
                     awaitingPlay = true;
-                    notice = "Live CNBC is ready. YouTube TV requires a Play click; autoplay restrictions are not bypassed.";
+                    notice = $"Live {StartupChannelName} is ready. YouTube TV requires a Play click; autoplay restrictions are not bypassed.";
                     RenderStatus();
                 }
                 else if (playback?.StartsWith("failed:", StringComparison.Ordinal) == true)
@@ -263,7 +268,7 @@ public partial class MainWindow : Window
         catch (Exception exception) when (exception is COMException or InvalidOperationException or JsonException)
         {
             liveTimer.Stop();
-            error = $"Live startup failed: {exception.Message}. Use the site's live CNBC selection.";
+            error = $"Live startup failed: {exception.Message}. Use the site's live channel selection.";
             RenderStatus();
         }
         finally { liveReading = false; }
@@ -459,11 +464,67 @@ public partial class MainWindow : Window
     }
     private void OnMenu(object sender, RoutedEventArgs e)
     {
+        SetFavoriteMenu.IsEnabled = initialized && !settingFavorite;
         if (sender is Button { ContextMenu: { } menu } button) { menu.PlacementTarget = button; menu.IsOpen = true; }
+    }
+    private async void OnSetCurrentChannelAsFavorite(object sender, RoutedEventArgs e)
+    {
+        if (closing || settingFavorite) return;
+        settingFavorite = true;
+        SetFavoriteMenu.IsEnabled = false;
+        try
+        {
+            var core = Player.CoreWebView2
+                ?? throw new InvalidOperationException("The TV browser is not ready yet.");
+            var source = new Uri(core.Source);
+            var json = await core.ExecuteScriptAsync(FavoriteChannel.ReadScript);
+            if (closing) return;
+            if (core.Source != source.AbsoluteUri)
+                throw new InvalidOperationException("The channel changed while it was being read. Try setting the favorite again.");
+            FavoriteChannel? knownChannel = null;
+            if (source.GetLeftPart(UriPartial.Path) == resolvedWatch && activeChannelPage == settings.ChannelPage
+                && (settings.FavoriteChannelName is not null || settings.ChannelPage == AppSettings.DefaultChannelPage))
+                knownChannel = new(settings.ChannelPage, StartupChannelName);
+            var channel = FavoriteChannel.Read(json, source, knownChannel);
+            var previousPage = settings.ChannelPage;
+            var previousName = settings.FavoriteChannelName;
+            settings.SetFavoriteChannel(channel.Page, channel.Name);
+            try { SettingsStore.Save(settings); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                settings.ChannelPage = previousPage;
+                settings.FavoriteChannelName = previousName;
+                throw;
+            }
+            Title = settings.WindowTitle;
+            liveTimer.Stop();
+            activeChannelPage = channel.Page;
+            resolvedWatch = source.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal)
+                ? source.GetLeftPart(UriPartial.Path) : null;
+            awaitingPlay = false;
+            error = null;
+            configurationError = null;
+            notice = $"{channel.Name} is your favorite. Favorite TV will open its current live program at startup.";
+            RenderStatus();
+            ShowStatusBar();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or COMException or InvalidOperationException or JsonException or ArgumentException)
+        {
+            if (closing) return;
+            error = $"The favorite was not changed: {exception.Message}";
+            RenderStatus();
+            MessageBox.Show(this, error, "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            settingFavorite = false;
+            if (!closing) SetFavoriteMenu.IsEnabled = initialized;
+        }
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. Only a detected call or unavailable playback locks mute. Unknown or failed detection shows a warning but leaves manual mute available once playback is ready. Your previous manual preference returns when no call is detected, even if detection was lost during an ongoing call. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
-            "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
+            "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Information);
     private void OnPrivacy(object sender, RoutedEventArgs e)
     {
         using var stream = typeof(App).Assembly.GetManifestResourceStream("CnbcTv.Privacy")
@@ -497,7 +558,7 @@ public partial class MainWindow : Window
         var content = new StackPanel { Margin = new Thickness(16) };
         content.Children.Add(new TextBlock
         {
-            Text = "CNBC TV", FontSize = 18, FontWeight = FontWeights.SemiBold,
+            Text = "Favorite TV", FontSize = 18, FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 8)
         });
         content.Children.Add(new TextBlock
@@ -517,7 +578,7 @@ public partial class MainWindow : Window
         });
         new Window
         {
-            Owner = this, Title = "About CNBC TV", Width = 320,
+            Owner = this, Title = "About Favorite TV", Width = 320,
             SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false, Content = content
@@ -535,8 +596,8 @@ public partial class MainWindow : Window
         var content = new StackPanel { Margin = new Thickness(16) };
         content.Children.Add(new TextBlock
         {
-            Text = "CNBC TV could not load because the Microsoft Edge WebView2 Runtime is missing. " +
-                "Install Microsoft's Evergreen Runtime, then restart CNBC TV.",
+            Text = "Favorite TV could not load because the Microsoft Edge WebView2 Runtime is missing. " +
+                "Install Microsoft's Evergreen Runtime, then restart Favorite TV.",
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(new TextBlock
@@ -606,7 +667,7 @@ public partial class MainWindow : Window
         {
             configurationError = $"Settings were not saved: {exception.Message}";
             RenderStatus();
-            if (closing) MessageBox.Show(this, configurationError, "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (closing) MessageBox.Show(this, configurationError, "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
     private void OnClosing(object? sender, CancelEventArgs e) { closing = true; SaveSettings(); }

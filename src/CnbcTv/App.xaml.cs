@@ -12,7 +12,7 @@ public partial class App : Application
         instance = new Mutex(true, @"Local\CnbcTv.Desktop", out var created);
         if (!created)
         {
-            MessageBox.Show("CNBC TV is already running.", "CNBC TV", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Favorite TV is already running.", "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
