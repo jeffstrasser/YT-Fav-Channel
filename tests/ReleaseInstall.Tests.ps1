@@ -80,6 +80,15 @@ function Assert-Settings {
     }
 }
 
+function Get-Uninstaller {
+    $command = (Get-ItemProperty -LiteralPath $registration -Name UninstallString).UninstallString
+    if ($command -notmatch '^"(.+\\unins[0-9]{3}\.exe)"$') { throw 'Unexpected registered uninstall command.' }
+    $path = $Matches[1]
+    if ([IO.Path]::GetDirectoryName($path) -ine $installation) { throw 'Registered uninstaller is outside the tested installation.' }
+    [CnbcTv.InstallerSignature]::Verify($path)
+    return $path
+}
+
 function Test-App([string]$Path) {
     $start = [Diagnostics.ProcessStartInfo]::new($Path)
     $start.WorkingDirectory = Split-Path $Path -Parent
@@ -175,19 +184,20 @@ try {
     Assert-Settings
     $checks.Add('Upgrade preserves settings/profile, installs the exact signed native payload and launches with WebView2.')
 
-    $uninstaller = Join-Path $installation 'unins000.exe'
-    [CnbcTv.InstallerSignature]::Verify($uninstaller)
-    Invoke-Setup $uninstaller 'uninstall-candidate' -Uninstall
+    Invoke-Setup (Get-Uninstaller) 'uninstall-candidate' -Uninstall
     if ((Test-Path $app) -or (Test-Path $registration)) { throw 'Uninstall left the app executable or registration behind.' }
     Assert-Settings
     $checks.Add('Uninstall removes the app and registration while preserving settings and browser data.')
 
+    $installation = Join-Path $testRoot 'Standalone app'
+    $app = Join-Path $installation 'FavoriteChannelTV.exe'
+    if (Test-Path $installation) { throw 'The standalone installation must start in a fresh directory.' }
     Invoke-Setup $setup 'install-candidate'
     Assert-Pe $app $machine
     Assert-SignedVersion $app $Version
     Test-App $app
     $checks.Add('A standalone candidate installation and native launch succeed.')
-    Invoke-Setup (Join-Path $installation 'unins000.exe') 'uninstall-standalone' -Uninstall
+    Invoke-Setup (Get-Uninstaller) 'uninstall-standalone' -Uninstall
     if ((Test-Path $app) -or (Test-Path $registration)) { throw 'Standalone uninstall was incomplete.' }
     Assert-Settings
     $checks.Add('Standalone uninstall preserves user data.')
@@ -197,6 +207,13 @@ try {
         Limitations = @('No signed-in YouTube TV playback or live meeting UI verification.', 'Hosted-runner security configuration is not the user organization policy.')
     } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $results 'installation.json') -Encoding UTF8
     $checks | ForEach-Object { Write-Output "PASS: $_" }
+}
+catch {
+    [ordered]@{
+        Architecture = $Architecture; Version = $Version.ToString(4); SourceRevision = $env:GITHUB_SHA
+        Success = $false; CompletedChecks = $checks.ToArray(); Error = $_.Exception.ToString()
+    } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $results 'installation.json') -Encoding UTF8
+    throw
 }
 finally {
     if ($script:startedApp) {
