@@ -1,13 +1,16 @@
 # Privacy information
 
-CNBC TV opens YouTube TV in Microsoft Edge WebView2. A qualifying subscription
+Favorite TV opens YouTube TV in Microsoft Edge WebView2. A qualifying subscription
 and your own sign-in are required. The app does not provide television content
 or subscription rights.
 
 ## Local app data
 
 The app saves mute and always-on-top preferences, window position and size, and
-the saved CNBC channel page locally. WebView2 separately stores cookies, sign-in
+the favorite channel page and display name locally. Choosing "Set current channel
+as favorite" reads channel information from the YouTube TV page in the embedded
+browser; the selected page and name are saved only in local settings.
+WebView2 separately stores cookies, sign-in
 state, cache and browsing data in its local browser profile. These can contain
 personal information. The app does not copy authentication data out of that
 profile or send local settings to its developer.

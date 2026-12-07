@@ -1,6 +1,6 @@
-# CNBC TV for Windows
+# Favorite TV for Windows
 
-A small Windows desktop wrapper for YouTube TV: live CNBC startup, revealable
+A small Windows desktop wrapper for YouTube TV: your favorite live channel, revealable
 rounded dark mute/pin controls, and remembered window size/location. Video fills the
 window when the controls are hidden.
 
@@ -32,17 +32,17 @@ shortcuts and an entry in Windows Installed apps; it requires no administrator
 access. Releases use the private publisher signature described below; Windows
 can still warn about or block an untrusted publisher.
 
-Installer upgrades replace the app files. Close CNBC TV before
+Installer upgrades replace the app files. Close Favorite TV before
 installing or uninstalling. Uninstall removes program files and shortcuts, but
 preserves local settings and the signed-in WebView2 profile. ZIP builds remain
 portable and are not removed by the installer. ZIP and installer builds share
 the app's local settings and single running-instance limit. WebView2 is not
 installed automatically. If the runtime is missing and browser initialization
 fails, the app shows a prompt with Microsoft's download link. Install the
-Evergreen Runtime, then restart CNBC TV. Other browser or page-loading failures
+Evergreen Runtime, then restart Favorite TV. Other browser or page-loading failures
 do not trigger this installation prompt.
 
-Sign in normally yourself using a YouTube TV subscription carrying CNBC.
+Sign in normally yourself using a YouTube TV subscription carrying your channel.
 No credentials should be sent to Copilot. Embedded sign-in and protected live
 playback worked in local testing; that is not a promise that Google's policies
 or compatibility will remain unchanged. If Google rejects embedded sign-in,
@@ -59,13 +59,25 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **Mute / Unmute** or `Ctrl+Shift+M`: manual TV mute.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
 - `F6`: reveal and focus controls.
+- **... > Set current channel as favorite**: save the current channel as your startup channel.
 - **...**: check for updates or read protection/privacy information.
-- **... > About CNBC TV**: open a small dialog with the running build number and a
+- **... > About Favorite TV**: open a small dialog with the running build number and a
   GitHub project link. There are no nested submenus.
 
-CNBC is the only supported channel. The app automatically opens its saved
-YouTube TV channel page and resolves its current visible Live program. It does
-not guess channel IDs or substitute a stream.
+The title bar starts as **Favorite TV**. Browse to your preferred channel in
+YouTube TV, then choose **... > Set current channel as favorite**. The app saves
+the channel page and name immediately and displays **Favorite TV - Channel name**
+in its title bar. Each startup opens that channel's current visible Live program,
+not the show/video that happened to be playing when it was saved. Choosing the
+menu item again replaces the favorite. Merely browsing another channel does not
+change it. Until you choose a favorite, the existing saved startup page (CNBC by
+default) is preserved.
+
+Channel detection uses the current channel page or its visible channel link on a
+live watch page, including open shadow DOM. If the site exposes no unique channel
+identity, open that channel's page before choosing the menu item; the app reports
+the problem instead of guessing an ID or saving an unrelated channel. It does
+not substitute a stream.
 
 Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.

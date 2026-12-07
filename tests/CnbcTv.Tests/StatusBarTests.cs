@@ -12,6 +12,18 @@ namespace CnbcTv.Tests;
 public class StatusBarTests
 {
     [Fact]
+    public Task VisibleTitleTracksTheFavoriteWindowTitle() => OnSta(() =>
+    {
+        var window = new MainWindow { Title = "Favorite TV - ESPN" };
+        window.ApplyTemplate();
+        var text = Assert.IsType<TextBlock>(window.FindName("WindowTitleText"));
+        text.GetBindingExpression(TextBlock.TextProperty)?.UpdateTarget();
+        Assert.Equal("Favorite TV - ESPN", text.Text);
+        window.Title = "Favorite TV - Bloomberg";
+        Assert.Equal("Favorite TV - Bloomberg", text.Text);
+    });
+
+    [Fact]
     public Task StatusStaysOneLineAndScrollsOnlyWhenItOverflows() => OnSta(() =>
     {
         var window = new MainWindow();
