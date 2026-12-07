@@ -6,7 +6,7 @@ param(
 
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'packaging\Signing.ps1')
 $directory = (Resolve-Path $SignedOutputDirectory).Path
-foreach ($architecture in @('x64', 'arm64', 'x86')) {
+foreach ($architecture in @('x64', 'arm64')) {
     foreach ($name in @('FavoriteChannelTV.exe', 'FavoriteChannelTV.dll')) {
         Assert-FileSignature (Join-Path $directory "payload\$architecture\$name") $CertificateThumbprint
     }
@@ -42,4 +42,4 @@ try {
 finally {
     if (Test-Path $probe) { Remove-Item -LiteralPath $probe }
 }
-Write-Output 'Signing checks passed for all three app payloads and Setup; tampered files and unexpected signing identities were rejected.'
+Write-Output 'Signing checks passed for both app payloads and Setup; tampered files and unexpected signing identities were rejected.'

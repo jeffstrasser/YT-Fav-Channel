@@ -58,7 +58,7 @@ foreach ($line in Get-Content (Join-Path $ArchiveDirectory "SHA256SUMS-$ReleaseN
     }
     $checksums[$Matches[2]] = $Matches[1]
 }
-$architectures = @('x64', 'arm64', 'x86')
+$architectures = @('x64', 'arm64')
 foreach ($architecture in $architectures) {
     $name = "favorite-channel-tv-$ReleaseNumber-win-$architecture.zip"
     if (-not $checksums.ContainsKey($name) -or
@@ -77,7 +77,7 @@ function Assert-NativeArchitecture([string]$Path, [int]$Expected) {
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$machines = @{ x64 = 0x8664; arm64 = 0xAA64; x86 = 0x014c }
+$machines = @{ x64 = 0x8664; arm64 = 0xAA64 }
 foreach ($architecture in $architectures) {
     $stage = Join-Path $OutputDirectory "payload\$architecture"
     [IO.Compression.ZipFile]::ExtractToDirectory(
