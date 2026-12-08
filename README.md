@@ -22,8 +22,8 @@ and run `FavoriteChannelTV.exe`. Keep its supporting DLLs and runtime files besi
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
-Release 12 includes **one architecture-selecting per-user installer** named
-`favorite-channel-tv-12-setup.exe`. It contains both builds and automatically installs
+Release 13 includes **one architecture-selecting per-user installer** named
+`favorite-channel-tv-13-setup.exe`. It contains both builds and automatically installs
 the native **x64 or ARM64** build for your Windows installation, including
 ARM64 on ARM-based PCs rather than an emulated build. Starting with release 11,
 32-bit Windows/x86 is no longer a release target, at the user's request.

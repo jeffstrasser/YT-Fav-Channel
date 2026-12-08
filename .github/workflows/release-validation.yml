@@ -11,11 +11,11 @@ on:
       release_tag:
         description: Signed candidate release tag to validate
         required: true
-        default: '12'
+        default: '13'
       previous_tag:
         description: Previous supported release for upgrade validation
         required: true
-        default: '11'
+        default: '12'
 
 permissions:
   contents: read
