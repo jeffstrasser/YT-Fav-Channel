@@ -12,15 +12,16 @@ namespace CnbcTv.Tests;
 public class StatusBarTests
 {
     [Fact]
-    public Task VisibleTitleTracksTheFavoriteWindowTitle() => OnSta(() =>
+    public Task StartupTitleIsCnbcAndTheFavoritePickerIsRemoved() => OnSta(() =>
     {
-        var window = new MainWindow { Title = "Favorite TV - ESPN" };
+        var window = new MainWindow();
         window.ApplyTemplate();
         var text = Assert.IsType<TextBlock>(window.FindName("WindowTitleText"));
         text.GetBindingExpression(TextBlock.TextProperty)?.UpdateTarget();
-        Assert.Equal("Favorite TV - ESPN", text.Text);
-        window.Title = "Favorite TV - Bloomberg";
-        Assert.Equal("Favorite TV - Bloomberg", text.Text);
+        Assert.Equal("Favorite TV - CNBC", window.Title);
+        Assert.Equal(window.Title, text.Text);
+        Assert.Null(window.FindName("SetFavoriteMenu"));
+        Assert.Null(window.FindName("FindFavoriteMenu"));
     });
 
     [Fact]

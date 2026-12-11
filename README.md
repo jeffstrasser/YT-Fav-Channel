@@ -1,6 +1,6 @@
 # Favorite TV for Windows
 
-A small Windows desktop wrapper for YouTube TV: your favorite live channel, revealable
+A small Windows desktop wrapper for YouTube TV: CNBC as the fixed favorite, revealable
 rounded dark mute/pin controls, and remembered window size/location. Video fills the
 window when the controls are hidden.
 
@@ -17,13 +17,19 @@ the .NET 10 SDK:
 dotnet run --project .\src\CnbcTv\CnbcTv.csproj
 ```
 
+In the GitHub Copilot app, accept the repository configuration review for
+`.github\github-app.yml`, then use **Run** to build and launch the development
+app locally. No installer or release is created. Close any running copy first;
+development and installed copies share the single-instance limit and local
+settings/sign-in.
+
 The packaged ARM64 and x64 ZIP builds are self-contained folders: extract the entire ZIP
 and run `FavoriteChannelTV.exe`. Keep its supporting DLLs and runtime files beside it.
 Self-contained builds do not require a separate .NET runtime. Browser
 authentication and protected YouTube TV playback still require WebView2.
 
-Release 13 includes **one architecture-selecting per-user installer** named
-`favorite-channel-tv-13-setup.exe`. It contains both builds and automatically installs
+Release 14 includes **one architecture-selecting per-user installer** named
+`favorite-channel-tv-14-setup.exe`. It contains both builds and automatically installs
 the native **x64 or ARM64** build for your Windows installation, including
 ARM64 on ARM-based PCs rather than an emulated build. Starting with release 11,
 32-bit Windows/x86 is no longer a release target, at the user's request.
@@ -59,30 +65,18 @@ using the window edges. `Alt+F4` or **X** closes it.
 - **Mute / Unmute** or `Ctrl+Shift+M`: manual TV mute.
 - **On top** or `Ctrl+Shift+P`: keep the TV above other windows.
 - `F6`: reveal and focus controls.
-- **... > Set current channel as favorite**: save the current channel as your startup channel.
 - **...**: check for updates or read protection/privacy information.
 - **... > About Favorite TV**: open a small dialog with the running build number and a
   GitHub project link. There are no nested submenus.
 
-The title bar starts as **Favorite TV**. Browse to your preferred channel in
-YouTube TV, then choose **... > Set current channel as favorite**. The app saves
-the channel page and name immediately and displays **Favorite TV - Channel name**
-in its title bar. Each startup opens that channel's current visible Live program,
-not the show/video that happened to be playing when it was saved. Choosing the
-menu item again replaces the favorite. Merely browsing another channel does not
-change it. Until you choose a favorite, the existing saved startup page (CNBC by
-default) is preserved.
-
-Channel naming uses explicitly identified channel logos, including open shadow
-DOM, or the known default CNBC channel ID. Program headings, document titles and
-ordinary link text are never used as channel names. Saved names from older
-versions are corrected to CNBC for that known channel; other old names are hidden
-until you select the favorite again, with a status message explaining why.
-Your saved startup channel is preserved.
-If the site exposes no unique channel
-identity, open that channel's page before choosing the menu item; the app reports
-the problem instead of guessing an ID or saving an unrelated channel. It does
-not substitute a stream.
+**CNBC is always the favorite and startup channel.** The title bar displays
+**Favorite TV - CNBC**, never a program/show name. Each startup opens CNBC's
+channel page and resolves its current visible Live program, rather than reusing
+a temporary show URL. Favorite-selection and channel-search controls are removed.
+You can still browse normally in YouTube TV, but the next launch always returns
+to CNBC. Old saved channel choices and favorite names are ignored and replaced
+with CNBC when settings are next saved; mute, pin, window bounds and sign-in
+data are preserved.
 
 Shortcuts are app-local, not global. Page shortcuts apply only on YouTube TV,
 not Google sign-in pages. The app does not replace the site's other controls.
@@ -282,7 +276,7 @@ runs on disposable native x64 and ARM64 hosted runners. It checks out the
 candidate's exact revision, runs the application tests, downloads the signed
 candidate from a draft, and verifies native installation, launch with WebView2,
 upgrade from the previous release, settings/profile preservation and uninstall.
-It also verifies the default and persisted-favorite startup titles and tests a
+It also verifies the fixed CNBC startup title and migration of old favorites and tests a
 standalone candidate install/uninstall. Evidence is uploaded
 as workflow artifacts. The destructive installation script refuses to run
 outside the disposable-workflow context. It does not import signing certificates,

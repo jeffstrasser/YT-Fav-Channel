@@ -190,18 +190,19 @@ try {
     }
     if ((Get-ChildItem $installation -Recurse -File | Where-Object { $_.Name -match 'cnbc|updater|\.ps1$' }) -or
         (Test-Path (Join-Path $installation 'UpdateHelper'))) { throw 'Legacy binaries or an update helper remain installed.' }
-    Test-App $app 'Favorite TV'
+    $expectedFavoriteName = 'CNBC'
+    Test-App $app 'Favorite TV - CNBC'
     Assert-Settings
     $checks.Add('Upgrade preserves settings/profile, installs the exact signed native payload and launches with WebView2.')
 
-    $expectedFavoriteName = 'CNBC'
     $savedSettings = Get-Content (Join-Path $settingsDirectory 'settings.json') -Raw | ConvertFrom-Json
-    $savedSettings | Add-Member -NotePropertyName FavoriteChannelName -NotePropertyValue $expectedFavoriteName -Force
+    $savedSettings | Add-Member -NotePropertyName ChannelPage -NotePropertyValue 'https://tv.youtube.com/browse/UC123' -Force
+    $savedSettings | Add-Member -NotePropertyName FavoriteChannelName -NotePropertyValue 'ESPN' -Force
     $savedSettings | Add-Member -NotePropertyName FavoriteChannelNameVersion -NotePropertyValue 1 -Force
     $savedSettings | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $settingsDirectory 'settings.json') -Encoding UTF8
     Test-App $app 'Favorite TV - CNBC'
     Assert-Settings
-    $checks.Add('A persisted favorite restores its channel title at startup and survives a normal application close.')
+    $checks.Add('A legacy favorite is replaced by fixed CNBC startup and title while other preferences survive a normal close.')
 
     Invoke-Setup (Get-Uninstaller) 'uninstall-candidate' -Uninstall
     if ((Test-Path $app) -or (Test-Path $registration)) { throw 'Uninstall left the app executable or registration behind.' }
