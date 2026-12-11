@@ -6,10 +6,11 @@ or subscription rights.
 
 ## Local app data
 
-The app saves mute and always-on-top preferences, window position and size, and
-the favorite channel page and display name locally. Choosing "Set current channel
-as favorite" reads channel information from the YouTube TV page in the embedded
-browser; the selected page and name are saved only in local settings.
+The app saves mute and always-on-top preferences and window position and size
+locally. CNBC is the fixed favorite and startup channel; the app ignores old
+saved favorite choices and writes the fixed CNBC page and name when saving
+settings. There is no favorite picker or app-operated channel search. At startup,
+the app reads CNBC's channel page to find its current visible Live program link.
 WebView2 separately stores cookies, sign-in
 state, cache and browsing data in its local browser profile. These can contain
 personal information. The app does not copy authentication data out of that

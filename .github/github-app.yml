@@ -1,0 +1,5 @@
+scripts:
+  - name: Run
+    command: dotnet run --project .\src\CnbcTv\CnbcTv.csproj --configuration Release
+
+auto_open_in_browser: false

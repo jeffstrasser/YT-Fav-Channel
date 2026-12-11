@@ -31,9 +31,7 @@ public partial class MainWindow : Window
     private string? notice;
     private string? muteFailure;
     private string? configurationError;
-    private bool settingFavorite;
-    private string StartupChannelName => settings.ConfirmedChannelName
-        ?? (settings.ChannelPage == AppSettings.DefaultChannelPage ? "CNBC" : "favorite channel");
+    private string StartupChannelName => settings.FavoriteChannelName;
 
     public MainWindow()
     {
@@ -145,7 +143,6 @@ public partial class MainWindow : Window
             await core.AddScriptToExecuteOnDocumentCreatedAsync(InteractionScript);
             if (closing) return;
             initialized = true;
-            SetFavoriteMenu.IsEnabled = true;
             ReloadLive();
         }
         catch (WebView2RuntimeNotFoundException)
@@ -348,10 +345,7 @@ public partial class MainWindow : Window
         var details = string.Join(" ", reportedDetectors.Select(d => $"{d.Name}: {d.Snapshot.Detail}"));
         MuteButton.ToolTip = $"{details} Mute/unmute TV (Ctrl+Shift+M). Manual control is always available, including during calls. Call detection is best-effort and desktop-only.";
         AutomationProperties.SetName(MuteButton, MuteButton.Content.ToString());
-        var favoriteWarning = settings.FavoriteChannelNameNeedsRefresh
-            ? "The saved favorite name needs verification. Use Set current channel as favorite to refresh it; the startup channel is unchanged."
-            : null;
-        var messages = new[] { updateStatus, StatusText.SummarizeError(muteFailure), favoriteWarning,
+        var messages = new[] { updateStatus, StatusText.SummarizeError(muteFailure),
             StatusText.SummarizeError(configurationError), StatusText.SummarizeError(error), reason, notice };
         var text = string.Join(" ", messages.Where(message => !string.IsNullOrWhiteSpace(message))).ReplaceLineEndings(" ");
         if (Status.Text != text)
@@ -359,7 +353,7 @@ public partial class MainWindow : Window
             Status.Text = text;
             RestartStatusScroll();
         }
-        var fullDetails = new[] { updateError ?? updateStatus, muteFailure, configurationError, favoriteWarning, error, reason, notice, details };
+        var fullDetails = new[] { updateError ?? updateStatus, muteFailure, configurationError, error, reason, notice, details };
         StatusBar.ToolTip = string.Join("\n", fullDetails.Where(message => !string.IsNullOrWhiteSpace(message)));
         RefreshStatusBarVisibility();
     }
@@ -454,65 +448,7 @@ public partial class MainWindow : Window
     }
     private void OnMenu(object sender, RoutedEventArgs e)
     {
-        SetFavoriteMenu.IsEnabled = initialized && !settingFavorite;
         if (sender is Button { ContextMenu: { } menu } button) { menu.PlacementTarget = button; menu.IsOpen = true; }
-    }
-    private async void OnSetCurrentChannelAsFavorite(object sender, RoutedEventArgs e)
-    {
-        if (closing || settingFavorite) return;
-        settingFavorite = true;
-        SetFavoriteMenu.IsEnabled = false;
-        try
-        {
-            var core = Player.CoreWebView2
-                ?? throw new InvalidOperationException("The TV browser is not ready yet.");
-            var source = new Uri(core.Source);
-            var json = await core.ExecuteScriptAsync(FavoriteChannel.ReadScript);
-            if (closing) return;
-            if (core.Source != source.AbsoluteUri)
-                throw new InvalidOperationException("The channel changed while it was being read. Try setting the favorite again.");
-            FavoriteChannel? knownChannel = null;
-            if (source.GetLeftPart(UriPartial.Path) == resolvedWatch && activeChannelPage == settings.ChannelPage
-                && (settings.ConfirmedChannelName is not null || settings.ChannelPage == AppSettings.DefaultChannelPage))
-                knownChannel = new(settings.ChannelPage, StartupChannelName);
-            var channel = FavoriteChannel.Read(json, source, knownChannel);
-            var previousPage = settings.ChannelPage;
-            var previousName = settings.FavoriteChannelName;
-            var previousNameVersion = settings.FavoriteChannelNameVersion;
-            settings.SetFavoriteChannel(channel.Page, channel.Name);
-            try { SettingsStore.Save(settings); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                settings.ChannelPage = previousPage;
-                settings.FavoriteChannelName = previousName;
-                settings.FavoriteChannelNameVersion = previousNameVersion;
-                throw;
-            }
-            Title = settings.WindowTitle;
-            liveTimer.Stop();
-            activeChannelPage = channel.Page;
-            resolvedWatch = source.AbsolutePath.StartsWith("/watch/", StringComparison.Ordinal)
-                ? source.GetLeftPart(UriPartial.Path) : null;
-            awaitingPlay = false;
-            error = null;
-            configurationError = null;
-            notice = $"{channel.Name} is your favorite. Favorite TV will open its current live program at startup.";
-            RenderStatus();
-            ShowStatusBar();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
-            or COMException or InvalidOperationException or JsonException or ArgumentException)
-        {
-            if (closing) return;
-            error = $"The favorite was not changed: {exception.Message}";
-            RenderStatus();
-            MessageBox.Show(this, error, "Favorite TV", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        finally
-        {
-            settingFavorite = false;
-            if (!closing) SetFavoriteMenu.IsEnabled = initialized;
-        }
     }
     private void OnAbout(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this, "Automatic mute uses best-effort English accessibility controls in the Teams and Zoom desktop apps. Browser calls are not monitored. When a meeting is first detected, TV mute turns on. You can always mute or unmute manually; detector refreshes and overlapping calls do not cancel your override. When no call remains detected, the mute preference from before the call returns. Manual changes during a call apply only to that call. Unknown detection or unavailable playback never forces or locks mute. Hidden, changed or localized controls can be missed.\n\nWebcam-triggered muting is not monitored. No media or meeting/chat content is captured.\n\nMove the pointer to reveal controls. Drag the top strip, resize window edges, use F6 for controls or Alt+F4 to close.",
@@ -689,7 +625,7 @@ public partial class MainWindow : Window
           });
         }
         """;
-    private const string LiveLinkScript = """
+    internal const string LiveLinkScript = """
         (() => {
           const links = new Set();
           function visit(root) {

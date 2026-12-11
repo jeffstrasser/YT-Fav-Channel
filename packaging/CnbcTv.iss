@@ -44,7 +44,7 @@ SignedUninstaller=yes
 #endif
 
 [Messages]
-WelcomeLabel2=This will install Favorite TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64 or ARM64 build for your PC. 32-bit Windows is not supported.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying your favorite channel are required. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, the app provides Microsoft's runtime download link when browser initialization fails.
+WelcomeLabel2=This will install Favorite TV {#ReleaseNumber} for your Windows user account only. Setup automatically chooses the native x64 or ARM64 build for your PC. 32-bit Windows is not supported.%n%nMicrosoft Edge WebView2 Runtime and a YouTube TV subscription carrying CNBC are required. CNBC is the fixed favorite and startup channel. No television content or subscription is included.%n%nSetup does not install WebView2 automatically. If it is missing, the app provides Microsoft's runtime download link when browser initialization fails.
 
 [Files]
 Source: "{#PayloadDir}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNativeX64

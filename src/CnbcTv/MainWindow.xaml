@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Favorite TV" Icon="Assets\CnbcTv.ico" Width="1100" Height="700" MinWidth="480" MinHeight="270"
+        Title="Favorite TV - CNBC" Icon="Assets\CnbcTv.ico" Width="1100" Height="700" MinWidth="480" MinHeight="270"
         WindowStyle="None" ResizeMode="CanResize" Background="Black"
         Loaded="OnLoaded" SourceInitialized="OnSourceInitialized" Closing="OnClosing"
         Closed="OnClosed" LocationChanged="OnBoundsChanged" SizeChanged="OnSizeChanged"
@@ -157,9 +157,6 @@
             </StackPanel>
             <Button.ContextMenu>
               <ContextMenu>
-                <MenuItem x:Name="SetFavoriteMenu" Header="Set current channel as favorite"
-                          IsEnabled="False" Click="OnSetCurrentChannelAsFavorite" />
-                <Separator />
                 <MenuItem Header="Check for updates" Click="OnCheckForUpdates" />
                 <MenuItem Header="About call protection" Click="OnAbout" />
                 <MenuItem Header="Privacy information" Click="OnPrivacy" />
